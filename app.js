@@ -28,6 +28,17 @@ function vistoFino() {
 }
 function segnaViste(fino) { try { localStorage.setItem(chiaveViste(), fino); } catch (e) {} }
 const nuova = id => nuove.some(n => n.id === id);
+// consegne già aperte una per una: il segno "Nuova" si spegne (memorizzato su questo dispositivo)
+const chiaveAperte = () => 'consegne:aperte:' + io.id;
+function aperte() { try { return JSON.parse(localStorage.getItem(chiaveAperte())) || []; } catch (e) { return []; } }
+function segnaAperta(id) {
+  try { localStorage.setItem(chiaveAperte(), JSON.stringify([...aperte(), id].slice(-500))); } catch (e) {}
+  nuove = nuove.filter(n => n.id !== id);
+  // aggiorna solo il segno, senza ridisegnare la pagina sotto il dito
+  document.querySelectorAll(`[data-id="${id}"] .nuova`).forEach(el => el.remove());
+  const b = document.querySelector('[data-nuove]');
+  if (b) { if (nuove.length) b.textContent = 'Nuove: ' + nuove.length; else b.remove(); }
+}
 // ogni negozio ha un colore fisso nella vista del titolare
 const negozi = () => clienti.filter(c => c.ruolo === 'cliente');
 const colore = id => { const i = negozi().findIndex(c => c.id === id); return i < 0 ? 'c-mio' : 'c' + (i % 5); };
@@ -49,7 +60,7 @@ async function carica(silenzioso) {
     const letti = await Promise.all(giorni.map(g => DB.giorno(g)));
     sett = Object.fromEntries(giorni.map((g, i) => [g, letti[i]]));
     dati = sett[giorno];
-    nuove = admin() ? await DB.nuove(vistoFino()) : [];
+    nuove = admin() ? (await DB.nuove(vistoFino())).filter(n => !aperte().includes(n.id)) : [];
   });
   // il controllo periodico ridisegna solo se è cambiato qualcosa
   if (!silenzioso || JSON.stringify([sett, nuove]) !== prima) disegna();
@@ -102,7 +113,7 @@ function scheda(p) {
   const dettagli = [p.articolo && ['', p.articolo], p.ritiro && ['ritiro', 'Ritiro usato'],
     p.incasso && !/^no$/i.test(p.incasso) && ['incasso', 'Incasso: ' + p.incasso],
     p.preferenza && ['', 'Richiesto: ' + p.preferenza]].filter(Boolean);
-  return `<div class="slot presa ${admin() ? colore(p.cliente_id) : 'c-mio'} ${p.fatto ? 'fatto' : ''}">${orario(p)}
+  return `<div class="slot presa ${admin() ? colore(p.cliente_id) : 'c-mio'} ${p.fatto ? 'fatto' : ''}" data-id="${p.id}">${orario(p)}
     <div class="corpo">
       <div class="testa"><strong>${esc(p.nome)}</strong>${nuova(p.id) ? ' <em class="nuova">Nuova</em>' : ''}${p.fatto ? ' <em class="ok">Consegnata</em>' : ''}
         ${admin() && chi ? `<span class="negozio-nome">${esc(chi.nome)}</span>` : ''}</div>
@@ -314,7 +325,7 @@ async function conPosizione(p, prima) {
 
 function elencoNuove() {
   apri(`<div><h2>Nuove prenotazioni</h2>
-    ${nuove.map(n => `<button class="btn riga-nuova" data-nuova="${n.giorno}">${esc(umano(n.giorno))}, ${fascia(n.ora, n.durata)}: ${esc(n.nome)}</button>`).join('')}
+    ${nuove.map(n => `<button class="btn riga-nuova" data-nuova="${n.giorno}" data-quale="${n.id}">${esc(umano(n.giorno))}, ${fascia(n.ora, n.durata)}: ${esc(n.nome)}</button>`).join('')}
     <button class="btn primary" data-viste>Segna tutte come viste</button><button class="btn" data-chiudi>Chiudi</button></div>`);
 }
 
@@ -387,6 +398,12 @@ async function entrato(u) {
   await carica();
 }
 
+// toccare una consegna nuova la segna come aperta
+document.addEventListener('click', e => {
+  const s = e.target.closest('.slot.presa[data-id]');
+  if (s && nuova(s.dataset.id)) segnaAperta(s.dataset.id);
+});
+
 document.addEventListener('click', async e => {
   const el = e.target.closest('[data-demo],[data-esci],[data-giorno],[data-prenota],[data-blocca],[data-cancella],[data-fatto],[data-modifica],[data-giro],[data-chiudi],[data-vai],[data-apri],[data-vista],[data-password],[data-nuove],[data-nuova],[data-viste],[data-blocca-giorno],[data-sblocca-giorno],[data-modo],[data-via],[data-dimenticata],[data-accesso]');
   if (!el) return;
@@ -410,7 +427,13 @@ document.addEventListener('click', async e => {
   }
   if ('password' in d) return moduloPassword();
   if ('nuove' in d) return elencoNuove();
-  if ('nuova' in d) { chiudi(); giorno = d.nuova; cambiaVista('giorno'); return carica(); }
+  if ('nuova' in d) {
+    chiudi(); giorno = d.nuova; cambiaVista('giorno');
+    await carica(); segnaAperta(d.quale);
+    const s = document.querySelector(`.slot[data-id="${d.quale}"]`);
+    if (s) { s.scrollIntoView({ block: 'center' }); s.classList.add('evidenza'); }
+    return;
+  }
   if ('viste' in d) {
     segnaViste(nuove[nuove.length - 1].creata_il); chiudi(); return carica();
   }
@@ -429,6 +452,7 @@ document.addEventListener('click', async e => {
   if ('vai' in d) { giorno = d.vai; dati = sett[giorno]; cambiaVista('giorno'); return disegna(); }
   if ('vista' in d) { cambiaVista(d.vista); return disegna(); }
   if (d.g) { giorno = d.g; dati = sett[giorno]; }
+  if ('apri' in d && nuova(d.apri)) { segnaAperta(d.apri); disegna(); }
   if ('apri' in d) return apri(`<div><h2>${esc(umano(giorno))}</h2>${scheda(voce(d.apri))}<button class="btn" data-chiudi>Chiudi</button></div>`);
   if ('prenota' in d) return modulo(Number(d.prenota));
   if ('modifica' in d) return modulo(null, voce(d.modifica));

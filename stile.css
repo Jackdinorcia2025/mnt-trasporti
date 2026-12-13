@@ -211,3 +211,5 @@ dialog{border-radius:18px;box-shadow:0 24px 70px #0006}
   .azioni-top{gap:5px;flex-wrap:nowrap}
   header .azioni-top .btn,header .azioni-top .mini{font-size:12.5px;padding:6px 9px;min-height:40px;white-space:nowrap}
 }
+.slot.presa[data-id]:has(.nuova){cursor:pointer}
+.slot.evidenza{outline:3px solid var(--verde);outline-offset:2px}
