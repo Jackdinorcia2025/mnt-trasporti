@@ -99,6 +99,12 @@
     return out;
   }
 
-  const api = { ORE, finestra, oreCompatibili, assegna, avvisi, leggiFoglio, testoMappa, tratte };
+  // Collegamento WhatsApp, solo per cellulari italiani scritti correttamente.
+  function whatsapp(telefono, testo) {
+    const n = String(telefono || '').replace(/\D/g, '').replace(/^(00)?39(?=3\d{9}$)/, '');
+    return /^3\d{9}$/.test(n) ? `https://wa.me/39${n}?text=${encodeURIComponent(testo)}` : '';
+  }
+
+  const api = { whatsapp, ORE, finestra, oreCompatibili, assegna, avvisi, leggiFoglio, testoMappa, tratte };
   if (typeof module !== 'undefined') module.exports = api; else root.L = api;
 })(this);

@@ -17,30 +17,42 @@ const mese = g => new Date(g + 'T12:00:00Z').toLocaleDateString('it-IT', { day: 
 let vista = 'giorno';
 try { vista = localStorage.getItem('consegne:vista') || 'giorno'; } catch (e) {}
 function cambiaVista(v) { vista = v; try { localStorage.setItem('consegne:vista', v); } catch (e) {} }
+// prenotazioni dei negozi arrivate dopo l'ultima volta che il titolare le ha segnate come viste
+let nuove = [];
+const chiaveViste = () => 'consegne:viste:' + io.id;
+function vistoFino() {
+  let v = null;
+  try { v = localStorage.getItem(chiaveViste()); } catch (e) {}
+  if (!v) segnaViste(v = new Date().toISOString());
+  return v;
+}
+function segnaViste(fino) { try { localStorage.setItem(chiaveViste(), fino); } catch (e) {} }
+const nuova = id => nuove.some(n => n.id === id);
 // ogni negozio ha un colore fisso nella vista del titolare
 const negozi = () => clienti.filter(c => c.ruolo === 'cliente');
 const colore = id => { const i = negozi().findIndex(c => c.id === id); return i < 0 ? 'c-mio' : 'c' + (i % 5); };
 const admin = () => io && io.ruolo === 'admin';
 
 function avviso(t) {
-  const el = $('#toast'); el.textContent = t; el.classList.add('on');
+  const el = $('#toast'); ($('#foglio').open ? $('#foglio') : document.body).append(el); el.textContent = t; el.classList.add('on');
   clearTimeout(avviso.t); avviso.t = setTimeout(() => el.classList.remove('on'), 4000);
 }
 async function prova(fn) { try { await fn(); return true; } catch (e) { avviso(e.message); return false; } }
 
-function apri(html) { const d = $('#foglio'); d.innerHTML = html; if (!d.open) d.showModal(); }
+function apri(html) { document.body.append($('#toast')); const d = $('#foglio'); d.innerHTML = html; if (!d.open) d.showModal(); }
 function chiudi() { $('#foglio').close(); }
 
 async function carica(silenzioso) {
-  const prima = JSON.stringify(sett);
+  const prima = JSON.stringify([sett, nuove]);
   await prova(async () => {
     const giorni = Array.from({ length: 7 }, (_, i) => piu(lunedi(giorno), i));
     const letti = await Promise.all(giorni.map(g => DB.giorno(g)));
     sett = Object.fromEntries(giorni.map((g, i) => [g, letti[i]]));
     dati = sett[giorno];
+    nuove = admin() ? await DB.nuove(vistoFino()) : [];
   });
   // il controllo periodico ridisegna solo se è cambiato qualcosa
-  if (!silenzioso || JSON.stringify(sett) !== prima) disegna();
+  if (!silenzioso || JSON.stringify([sett, nuove]) !== prima) disegna();
 }
 
 function accesso() {
@@ -52,13 +64,16 @@ function accesso() {
        <button class="btn primary">Entra</button></form>`}</div>`;
 }
 
+const avvisaCliente = p => L.whatsapp(p.telefono,
+  `Buongiorno, sono MNT Trasporti. La sua consegna è prevista ${umano(giorno)} tra le ${p.ora} e le ${p.ora + p.durata}. Grazie.`);
+
 function scheda(p) {
   const chi = clienti.find(c => c.id === p.cliente_id);
   const av = L.avvisi(p);
   if (p.blocco) return `<div class="slot blocco"><b>${fascia(p.ora, p.durata)}</b><div>Non disponibile</div>
     <button class="mini" data-cancella="${p.id}">Sblocca</button></div>`;
   return `<div class="slot presa ${admin() ? colore(p.cliente_id) : 'c-mio'} ${p.fatto ? 'fatto' : ''}"><b>${fascia(p.ora, p.durata)}</b>
-    <div class="corpo"><strong>${esc(p.nome)}</strong><div>${esc(p.indirizzo)} ${esc(p.comune)}</div>
+    <div class="corpo"><strong>${esc(p.nome)}</strong>${nuova(p.id) ? ' <em class="nuova">Nuova</em>' : ''}<div>${esc(p.indirizzo)} ${esc(p.comune)}</div>
       <div class="sub">${esc(p.articolo)}${p.ritiro ? ' · ritiro usato' : ''}${p.incasso ? ' · incasso: ' + esc(p.incasso) : ''}</div>
       ${p.preferenza ? `<div class="sub">Orario richiesto: ${esc(p.preferenza)}</div>` : ''}
       ${p.note ? `<div class="sub">${esc(p.note)}</div>` : ''}
@@ -66,6 +81,7 @@ function scheda(p) {
       ${admin() && chi ? `<div class="sub">Prenotata da ${esc(chi.nome)}</div>` : ''}
       <div class="azioni">
         ${p.telefono ? `<a class="mini" href="tel:${esc(p.telefono.replace(/[^\d+]/g, ''))}">Chiama</a>` : ''}
+        ${admin() && avvisaCliente(p) ? `<a class="mini wa" target="_blank" rel="noopener" href="${esc(avvisaCliente(p))}">Avvisa</a>` : ''}
         ${admin() ? `<a class="mini amber" target="_blank" rel="noopener" href="${esc(L.tratte([p])[0].url)}">Naviga</a>
           <button class="mini" data-fatto="${p.id}">${p.fatto ? 'Riapri' : 'Fatta'}</button>
           <button class="mini" data-modifica="${p.id}">Modifica</button>` : ''}
@@ -77,10 +93,16 @@ const libero = (h, g = giorno) => `<div class="slot libero"><b>${fascia(h)}</b>
   <button class="prenota" data-prenota="${h}" data-g="${g}">Prenota</button>
   ${admin() ? `<button class="mini" data-blocca="${h}">Blocca</button>` : ''}</div>`;
 
+function blocchiGiornata(occ, voci) {
+  const libere = L.ORE.some(h => !occ.has(h)), blocchi = voci.some(v => v.blocco);
+  return `<div class="giornata">${libere ? '<button class="mini" data-blocca-giorno>Blocca tutta la giornata</button>' : ''}
+    ${blocchi ? '<button class="mini" data-sblocca-giorno>Sblocca la giornata</button>' : ''}</div>`;
+}
+
 function giornata() {
   const occ = new Set(dati.occupate);
   const voci = [...dati.voci].sort((a, b) => a.ora - b.ora);
-  if (admin()) return L.ORE.map(h => {
+  if (admin()) return blocchiGiornata(occ, voci) + L.ORE.map(h => {
     const p = voci.find(v => v.ora === h);
     return p ? scheda(p) : occ.has(h) ? '' : libero(h);
   }).join('');
@@ -98,8 +120,8 @@ function settimana() {
       ? `<button class="apri-giorno" data-vai="${g}">${esc(breve(g))}</button>` : esc(breve(g))}</th>`).join('')}</tr></thead>
     <tbody>${L.ORE.map(h => `<tr><th>${fascia(h)}</th>${giorni.map(g => {
       const mia = sett[g].voci.find(v => h >= v.ora && h < v.ora + v.durata);
-      if (mia) return `<td><button class="mia ${admin() ? colore(mia.cliente_id) : 'c-mio'} ${mia.blocco ? 'bloccata' : ''} ${mia.fatto ? 'fatto' : ''}" data-apri="${mia.id}" data-g="${g}">
-        <strong>${esc(mia.blocco ? 'Bloccato' : mia.nome)}</strong><span>${esc(mia.indirizzo)}</span></button></td>`;
+      if (mia) return `<td><button class="mia ${admin() ? colore(mia.cliente_id) : 'c-mio'} ${mia.blocco ? 'bloccata' : ''} ${mia.fatto ? 'fatto' : ''} ${nuova(mia.id) ? 'da-vedere' : ''}" data-apri="${mia.id}" data-g="${g}">
+        <strong>${nuova(mia.id) ? '● ' : ''}${esc(mia.blocco ? 'Bloccato' : mia.nome)}</strong><span>${esc(mia.indirizzo)}</span></button></td>`;
       if ((!admin() && g <= oggi()) || sett[g].occupate.includes(h)) return '<td class="chiusa"></td>';
       return `<td><button class="prenota" data-prenota="${h}" data-g="${g}" aria-label="Prenota ${esc(umano(g))}, ${fascia(h)}">Libero</button></td>`;
     }).join('')}</tr>`).join('')}</tbody></table></div>
@@ -143,7 +165,8 @@ function disegna() {
       <div class="azioni-top">
         <label class="btn">Carica Excel<input type="file" id="excel" accept=".xlsx,.xls,.csv" class="nascosto"></label>
         ${admin() && !vistaSett ? '<button class="btn primary solo-stretto" data-giro>Giro del giorno</button>' : ''}
-        <span class="chi">${esc(io.nome)}</span><button class="mini" data-esci>Esci</button></div>
+        ${nuove.length ? `<button class="btn avvisi" data-nuove>Nuove: ${nuove.length}</button>` : ''}
+        <span class="chi">${esc(io.nome)}</span><button class="mini" data-password>Password</button><button class="mini" data-esci>Esci</button></div>
     </header>
     ${admin() && !vistaSett ? strisciaGiorni() : ''}
     ${admin() && !vistaSett ? `<div class="due"><main>${giornata()}</main><aside><h2>Giro del giorno</h2>${listaGiro()}
@@ -168,6 +191,21 @@ function modulo(ora, p) {
     ${campo('incasso', 'Incasso alla consegna', 'maxlength="60"')}
     ${campo('note', 'Note', 'maxlength="500"')}
     <button class="btn primary">Salva</button><button type="button" class="btn" data-chiudi>Chiudi</button></form>`);
+}
+
+function elencoNuove() {
+  apri(`<div><h2>Nuove prenotazioni</h2>
+    ${nuove.map(n => `<button class="btn riga-nuova" data-nuova="${n.giorno}">${esc(umano(n.giorno))}, ${fascia(n.ora, n.durata)}: ${esc(n.nome)}</button>`).join('')}
+    <button class="btn primary" data-viste>Segna tutte come viste</button><button class="btn" data-chiudi>Chiudi</button></div>`);
+}
+
+function moduloPassword() {
+  const campo = (n, t, auto) => `<label>${t}<input type="password" name="${n}" autocomplete="${auto}" required ${n === 'attuale' ? '' : 'minlength="8"'}></label>`;
+  apri(`<form id="password"><h2>Cambia password</h2>
+    ${campo('attuale', 'Password attuale', 'current-password')}
+    ${campo('nuova', 'Nuova password (almeno 8 caratteri)', 'new-password')}
+    ${campo('ripeti', 'Ripeti la nuova password', 'new-password')}
+    <button class="btn primary">Cambia password</button><button type="button" class="btn" data-chiudi>Chiudi</button></form>`);
 }
 
 /* ---------- Excel ---------- */
@@ -214,13 +252,29 @@ async function entrato(u) {
 }
 
 document.addEventListener('click', async e => {
-  const el = e.target.closest('[data-demo],[data-esci],[data-giorno],[data-prenota],[data-blocca],[data-cancella],[data-fatto],[data-modifica],[data-giro],[data-chiudi],[data-vai],[data-apri],[data-vista]');
+  const el = e.target.closest('[data-demo],[data-esci],[data-giorno],[data-prenota],[data-blocca],[data-cancella],[data-fatto],[data-modifica],[data-giro],[data-chiudi],[data-vai],[data-apri],[data-vista],[data-password],[data-nuove],[data-nuova],[data-viste],[data-blocca-giorno],[data-sblocca-giorno]');
   if (!el) return;
   const d = el.dataset;
   const voce = id => dati.voci.find(p => p.id === id);
   if ('demo' in d) return entrato(await DB.entra(d.demo));
   if ('esci' in d) { await DB.esci(); return entrato(null); }
   if ('chiudi' in d) return chiudi();
+  if ('password' in d) return moduloPassword();
+  if ('nuove' in d) return elencoNuove();
+  if ('nuova' in d) { chiudi(); giorno = d.nuova; cambiaVista('giorno'); return carica(); }
+  if ('viste' in d) {
+    segnaViste(nuove[nuove.length - 1].creata_il); chiudi(); return carica();
+  }
+  if ('bloccaGiorno' in d) {
+    if (dati.voci.some(v => !v.blocco) && !confirm('Ci sono già consegne in questo giorno: restano confermate. Bloccare le ore libere?')) return;
+    const occ = new Set(dati.occupate);
+    await prova(() => DB.aggiungi(L.ORE.filter(h => !occ.has(h)).map(h => ({ giorno, ora: h, durata: 1, blocco: true, cliente_id: io.id }))));
+    return carica();
+  }
+  if ('sbloccaGiorno' in d) {
+    await prova(async () => { for (const v of dati.voci.filter(v => v.blocco)) await DB.cancella(v.id); });
+    return carica();
+  }
   if ('giro' in d) return giro();
   if ('giorno' in d) { giorno = piu(giorno, Number(d.giorno)); return carica(); }
   if ('vai' in d) { giorno = d.vai; dati = sett[giorno]; cambiaVista('giorno'); return disegna(); }
@@ -248,6 +302,11 @@ document.addEventListener('submit', async e => {
   e.preventDefault();
   const f = e.target, v = Object.fromEntries(new FormData(f));
   if (f.id === 'login') return prova(async () => entrato(await DB.entra(v.email, v.password)));
+  if (f.id === 'password') {
+    if (v.nuova !== v.ripeti) return avviso('Le due nuove password non coincidono.');
+    if (await prova(() => DB.password(v.attuale, v.nuova))) { chiudi(); avviso('Password cambiata'); }
+    return;
+  }
   let ok;
   if (f.id === 'modulo') {
     const p = { ...v, ora: Number(v.ora), durata: Number(v.durata), ritiro: 'ritiro' in v };

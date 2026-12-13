@@ -88,3 +88,9 @@ fieldset{background:var(--carta);border:1px solid var(--linea);border-radius:10p
 .marchio{height:52px;width:auto}
 .login img{max-width:100%;height:auto}
 @media (max-width:600px){.marchio{height:40px}}
+.giornata{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.nuova{background:var(--verde);color:#10240A;border-radius:4px;padding:1px 6px;font-size:12px;font-style:normal;font-weight:700}
+td .mia.da-vedere{box-shadow:inset 0 0 0 3px var(--verde)}
+.btn.avvisi{background:var(--verde);border-color:var(--verde)}
+.mini.wa{background:var(--libero);border-color:var(--libero);color:#fff}
+dialog .riga-nuova{justify-content:flex-start;text-align:left}

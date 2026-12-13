@@ -33,11 +33,15 @@
           voci: tutte.filter(p => io.ruolo === 'admin' || p.cliente_id === io.id).map(p => ({ ...p }))
         };
       },
+      async nuove(dopo) {
+        return memoria.filter(p => !p.blocco && p.cliente_id !== io.id && p.creata_il > dopo).map(p => ({ ...p }));
+      },
+      async password() { throw new Error('In demo la password non si può cambiare.'); },
       async aggiungi(lista) {
         const prima = memoria.slice();
         try {
           for (const p of lista) {
-            const n = { durata: 1, fatto: false, blocco: false, ...p, id: crypto.randomUUID() };
+            const n = { durata: 1, fatto: false, blocco: false, ...p, id: crypto.randomUUID(), creata_il: new Date().toISOString() };
             libera(n); memoria.push(n);
           }
         } catch (e) { memoria = prima; throw e; }
@@ -77,6 +81,16 @@
           sb.rpc('ore_occupate', { g })
         ]);
         return { voci: ok(voci), occupate: ok(occupate) };
+      },
+      async nuove(dopo) {
+        return ok(await sb.from('prenotazioni').select('*').eq('blocco', false).neq('cliente_id', io.id)
+          .gt('creata_il', dopo).order('creata_il'));
+      },
+      async password(attuale, nuova) {
+        const { data } = await sb.auth.getSession();
+        const prova = await sb.auth.signInWithPassword({ email: data.session.user.email, password: attuale });
+        if (prova.error) throw new Error('La password attuale non è corretta.');
+        ok(await sb.auth.updateUser({ password: nuova, current_password: attuale }));
       },
       async aggiungi(lista) { ok(await sb.from('prenotazioni').insert(lista)); },
       async modifica(id, campi) { ok(await sb.from('prenotazioni').update(campi).eq('id', id)); },
