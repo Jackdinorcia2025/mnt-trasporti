@@ -25,6 +25,8 @@ I dati sono finti e restano solo sul tuo dispositivo.
 - **Titolare, da tablet Android:** aprire l'indirizzo in Chrome, menu ⋮, "Aggiungi a schermata Home" (o "Installa app").
   In orizzontale il giro del giorno resta a fianco degli orari. Serve la connessione a internet.
 
+- **iPhone:** aprire l'indirizzo in Safari, tasto Condividi, "Aggiungi alla schermata Home".
+
 ## Regole
 - Slot di un'ora dalle 8 alle 18. I negozi possono prenotare 1 o 2 ore.
 - I negozi prenotano e annullano solo da domani in poi, e vedono solo le proprie prenotazioni.
