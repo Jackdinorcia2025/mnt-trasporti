@@ -33,7 +33,7 @@ I dati sono finti e restano solo sul tuo dispositivo.
 
 ## Limiti di questa versione
 - Il giro segue l'orario prenotato; non calcola distanze o tempi di percorrenza.
-- Il calendario si aggiorna quando si cambia giorno o si riapre l'app, non in tempo reale.
+- Il calendario si aggiorna da solo ogni 30 secondi (non in tempo reale).
 - Nessuna notifica al titolare quando arriva una prenotazione.
 - Si conservano nomi, indirizzi e telefoni di privati: conviene cancellare periodicamente i vecchi dati
   e verificare con il cliente gli obblighi privacy (GDPR).

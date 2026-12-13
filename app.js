@@ -44,7 +44,7 @@ async function carica(silenzioso) {
 }
 
 function accesso() {
-  $('#app').innerHTML = `<div class="login"><h1>MNT Trasporti</h1>${DEMO
+  $('#app').innerHTML = `<div class="login"><h1><img src="logo.png" alt="MNT Trasporti" width="220"></h1>${DEMO
     ? `<p>Modalità demo: dati finti, salvati solo su questo dispositivo.</p>
        ${DB.utenti.map(u => `<button class="btn" data-demo="${u.id}">Entra come ${esc(u.nome)}</button>`).join('')}`
     : `<form id="login"><input name="email" type="email" placeholder="Email" autocomplete="username" required>
@@ -134,6 +134,7 @@ function disegna() {
   document.body.className = admin() ? 'titolare' : 'negozio';
   $('#app').innerHTML = `
     <header>
+      <img class="marchio" src="logo-barra.png" alt="MNT Trasporti">
       <div class="data-nav"><button class="freccia" data-giorno="-${passo}" aria-label="Indietro">‹</button>
         <label class="data">${esc(titolo)}<input type="date" id="data" value="${giorno}"></label>
         <button class="freccia" data-giorno="${passo}" aria-label="Avanti">›</button></div>

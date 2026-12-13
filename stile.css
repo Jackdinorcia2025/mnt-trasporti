@@ -1,22 +1,22 @@
-:root{--bg:#EDF0F3;--carta:#fff;--ink:#17222E;--muto:#5A6775;--linea:#D3DAE2;--blu:#14304A;--libero:#0B6E4F;--libero-bg:#E7F4EE;--avviso:#8A5200}
+:root{--bg:#EDF0F3;--carta:#fff;--ink:#17222E;--muto:#5A6775;--linea:#D3DAE2;--blu:#1F2023;--verde:#7ECB28;--libero:#0B6E4F;--libero-bg:#E7F4EE;--avviso:#8A5200}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 Archivo,system-ui,sans-serif;font-variant-numeric:tabular-nums}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:3px solid #2F80ED;outline-offset:2px}
 .nascosto{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
-header{position:sticky;top:0;z-index:5;background:var(--blu);color:#fff;display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;padding:12px 16px}
+header{position:sticky;top:0;z-index:5;background:var(--carta);border-bottom:4px solid var(--verde);display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;padding:12px 16px}
 .data-nav,.azioni-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.data{color:#fff;position:relative;min-width:210px;text-align:center;font-size:19px;font-weight:700;cursor:pointer}
+.data{color:var(--ink);position:relative;min-width:210px;text-align:center;font-size:19px;font-weight:700;cursor:pointer}
 .data::first-letter{text-transform:uppercase}
 .data input{position:absolute;inset:0;opacity:0;width:100%}
 .data input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%}
-.freccia{width:44px;height:44px;border-radius:8px;border:1px solid #ffffff40;background:transparent;font-size:22px}
+.freccia{width:44px;height:44px;border-radius:8px;border:1px solid var(--linea);background:transparent;font-size:22px}
 .chi{margin-left:8px;opacity:.85}
 .btn,.mini{display:inline-flex;align-items:center;justify-content:center;background:var(--carta);color:var(--ink);border:1px solid var(--linea);border-radius:8px;text-decoration:none;font-weight:600;cursor:pointer}
 .btn{min-height:44px;padding:8px 16px}
 .mini{min-height:40px;padding:6px 14px;font-size:14px;font-weight:500}
-.primary{background:#FFB020;border-color:#FFB020;color:#2A1B00}
+.primary{background:var(--verde);border-color:var(--verde);color:#10240A}
 .amber{background:var(--blu);border-color:var(--blu);color:#fff}
 main{max-width:720px;margin:0 auto;padding:16px;width:100%}
 h2{font-size:17px;margin:8px 0 12px}
@@ -72,16 +72,19 @@ dialog{width:min(540px,calc(100% - 20px));max-height:90vh;background:var(--bg);c
 dialog::backdrop{background:#0B1A29B0}
 fieldset{background:var(--carta);border:1px solid var(--linea);border-radius:10px;margin:0 0 8px;padding:10px}
 #modulo .btn,#importa .btn{width:100%;margin-top:8px}
-.login{max-width:380px;margin:12vh auto;padding:24px;background:var(--carta);border-radius:14px;border-top:8px solid var(--blu)}
+.login{max-width:380px;margin:12vh auto;padding:24px;background:var(--carta);border-radius:14px;border-top:8px solid var(--verde);text-align:center}
 .login .btn{width:100%;margin-top:8px}
 #toast{position:fixed;left:16px;right:16px;bottom:20px;max-width:480px;margin:0 auto;background:var(--ink);color:#fff;padding:12px 16px;border-radius:8px;display:none;z-index:9}
 #toast.on{display:block}
-.viste{display:flex;border:1px solid #ffffff40;border-radius:8px;overflow:hidden}
-.viste button{background:transparent;border:0;color:#fff;min-height:42px;padding:0 16px;font-weight:600}
-.viste button[aria-pressed=true]{background:#fff;color:var(--blu)}
+.viste{display:flex;border:1px solid var(--linea);border-radius:8px;overflow:hidden}
+.viste button{background:transparent;border:0;min-height:42px;padding:0 16px;font-weight:600}
+.viste button[aria-pressed=true]{background:var(--blu);color:#fff}
 .apri-giorno{width:100%;min-height:40px;background:transparent;border:0;font-weight:700;text-decoration:underline;text-transform:capitalize}
 .titolare table{min-width:720px}
 .titolare td .mia{background:var(--tinta)}
 .titolare td .mia.bloccata{background:#8793A0}
 .titolare td .mia.fatto{opacity:.55}
 .titolare main:has(.tabella){max-width:1280px}
+.marchio{height:52px;width:auto}
+.login img{max-width:100%;height:auto}
+@media (max-width:600px){.marchio{height:40px}}
