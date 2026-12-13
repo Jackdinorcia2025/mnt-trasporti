@@ -239,6 +239,15 @@ function strisciaGiorni() {
   }).join('')}</div>`;
 }
 
+// menu personale: nome, password, uscita
+function menuUtente() {
+  return `<details class="menu"><summary aria-label="Menu di ${esc(io.nome)}"><span class="avatar" aria-hidden="true">${esc(io.nome.trim().charAt(0).toUpperCase())}</span><span class="chi">${esc(io.nome)}</span></summary>
+    <div class="voci"><div class="intesta"><strong>${esc(io.nome)}</strong><span>${admin() ? 'Titolare' : 'Negozio'}</span></div>
+      <button data-password>Cambia password</button>
+      <button data-esci>Esci</button></div></details>`;
+}
+const chiudiMenu = () => document.querySelectorAll('.menu[open]').forEach(m => m.removeAttribute('open'));
+
 function disegna() {
   const vistaSett = admin() ? vista === 'settimana' : pc.matches;
   const lun = lunedi(giorno);
@@ -257,7 +266,7 @@ function disegna() {
         <label class="btn">Carica Excel<input type="file" id="excel" accept=".xlsx,.xls,.csv" class="nascosto"></label>
         ${admin() && !vistaSett ? '<button class="btn primary solo-stretto" data-giro>Giro del giorno</button>' : ''}
         ${nuove.length ? `<button class="btn avvisi" data-nuove>Nuove: ${nuove.length}</button>` : ''}
-        <span class="chi">${esc(io.nome)}</span><button class="mini" data-password>Password</button><button class="mini" data-esci>Esci</button></div>
+        ${menuUtente()}</div>
     </header>
     ${admin() && !vistaSett ? strisciaGiorni() : ''}
     ${admin() && !vistaSett ? `<div class="due"><main>${giornata()}</main><aside><h2>Giro del giorno</h2>${listaGiro()}
@@ -398,6 +407,10 @@ async function entrato(u) {
   await carica();
 }
 
+// il menu si chiude toccando fuori, scegliendo una voce o con Esc
+document.addEventListener('click', e => { if (!e.target.closest('.menu summary')) chiudiMenu(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') chiudiMenu(); });
+
 // toccare una consegna nuova la segna come aperta
 document.addEventListener('click', e => {
   const s = e.target.closest('.slot.presa[data-id]');
@@ -529,7 +542,7 @@ pc.addEventListener('change', () => { if (io) disegna(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && io && !$('#foglio').open && !DB.recupero()) carica(); });
 
 // controlla le nuove prenotazioni ogni 30 secondi, con l'app in primo piano
-setInterval(() => { if (io && !document.hidden && !$('#foglio').open && !DB.recupero()) carica(true); }, 30000);
+setInterval(() => { if (io && !document.hidden && !$('#foglio').open && !document.querySelector('.menu[open]') && !DB.recupero()) carica(true); }, 30000);
 
 // un link scaduto o già usato torna indietro con un errore nell'indirizzo
 const linkScaduto = /error_code=|error=/.test(location.hash);

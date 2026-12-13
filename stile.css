@@ -213,3 +213,15 @@ dialog{border-radius:18px;box-shadow:0 24px 70px #0006}
 }
 .slot.presa[data-id]:has(.nuova){cursor:pointer}
 .slot.evidenza{outline:3px solid var(--verde);outline-offset:2px}
+.menu{position:relative}
+.menu summary{display:flex;align-items:center;gap:8px;list-style:none;cursor:pointer;min-height:44px;padding:3px 12px 3px 3px;border:1px solid var(--linea);border-radius:24px}
+.menu summary::-webkit-details-marker{display:none}
+.menu summary::after{content:'';width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px)}
+.avatar{width:36px;height:36px;border-radius:50%;background:var(--blu);color:var(--verde);display:grid;place-items:center;font-weight:800;font-size:17px}
+.menu .chi{margin:0;color:var(--ink);font-size:14px}
+.voci{position:absolute;right:0;top:calc(100% + 8px);min-width:220px;background:var(--carta);border:1px solid var(--linea);border-radius:14px;box-shadow:0 16px 40px #1f202333;padding:6px;z-index:20}
+.intesta{padding:8px 12px 10px;border-bottom:1px solid var(--linea);margin-bottom:6px}
+.intesta strong{display:block}.intesta span{font-size:13px;color:var(--muto)}
+.voci button{display:block;width:100%;text-align:left;background:none;border:0;border-radius:8px;min-height:44px;padding:8px 12px}
+.voci button:hover{background:var(--bg)}
+@media (max-width:600px){.menu .chi{display:none}.menu summary{padding-right:10px}}
