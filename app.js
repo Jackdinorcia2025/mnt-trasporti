@@ -6,7 +6,7 @@ const piu = (g, n) => new Date(Date.parse(g + 'T12:00:00Z') + n * 86400000).toIS
 const umano = g => new Date(g + 'T12:00:00Z').toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
 const fascia = (ora, durata = 1) => `${ora}–${ora + durata}`;
 
-let io, giorno = piu(oggi(), 1), dati = { voci: [], occupate: [] }, clienti = [], sett = {};
+let io, giorno = piu(oggi(), 1), dati = { voci: [], occupate: [], stato: [] }, clienti = [], sett = {};
 const pc = matchMedia('(min-width: 900px)');
 const domenica = g => new Date(g + 'T12:00:00Z').getUTCDay() === 0;
 if (domenica(giorno)) giorno = piu(giorno, 1);
@@ -77,7 +77,7 @@ function accesso() {
 }
 
 const avvisaCliente = p => L.whatsapp(p.telefono,
-  `Buongiorno, sono MNT Trasporti. La sua consegna è prevista ${umano(giorno)} tra le ${p.ora} e le ${p.ora + p.durata}. Grazie.`);
+  `Buongiorno, sono MNT Trasporti. La sua consegna è prevista ${umano(giorno)} ${quandoTesto(p)}. Grazie.`);
 
 const icona = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 const I_CHIAMA = icona('M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2');
@@ -85,13 +85,15 @@ const I_AVVISA = icona('M4 20l1.5-4.5A8 8 0 1 1 8.5 18.500z');
 const I_NAVIGA = icona('M3 11l18-8-8 18-2-8z');
 const I_FATTA = icona('M5 12.500l4.500 4.500L19 7');
 const ora2 = h => String(h).padStart(2, '0') + ':00';
-const orario = p => `<div class="ora"><b>${ora2(p.ora)}</b><span>${ora2(p.ora + p.durata)}</span></div>`;
+const orario = p => p.fascia && !p.confermata && !admin()
+  ? `<div class="ora larga"><b>${{ mattina: 'Mattina', pomeriggio: 'Pome\u00adriggio', giornata: 'Giornata' }[p.fascia]}</b></div>`
+  : `<div class="ora"><b>${ora2(p.ora)}</b><span>${ora2(p.ora + p.durata)}</span></div>`;
 
 // le dieci fasce del giorno: colore del negozio, grigio se bloccata, vuota se libera
 function barra(d) {
   return `<span class="barra" aria-hidden="true">${L.ORE.map(h => {
     const p = d.voci.find(v => h >= v.ora && h < v.ora + v.durata);
-    const tipo = p ? (p.blocco ? 'bloccata' : 'piena ' + (admin() ? colore(p.cliente_id) : 'c-mio')) : d.occupate.includes(h) ? 'bloccata' : '';
+    const tipo = p ? (p.blocco ? 'bloccata' : 'piena ' + (admin() ? colore(p.cliente_id) : 'c-mio') + daDef(p)) : d.occupate.includes(h) ? 'bloccata' : '';
     return `<i class="${tipo}"></i>`;
   }).join('')}</span>`;
 }
@@ -105,15 +107,33 @@ function riepilogo() {
     <span>${liberi} ${liberi === 1 ? 'orario libero' : 'orari liberi'}${admin() && fatte ? `, ${fatte} ${fatte === 1 ? 'fatta' : 'fatte'}` : ''}</span></div>${barra(dati)}</div>`;
 }
 
+// posti: un'ora precisa o una fascia sono prenotabili se poi ci stanno ancora tutte
+function situazione(d, escludi) {
+  const mia = d.voci.find(v => v.id === escludi);
+  const stato = d.stato.filter(r => !mia || r.ora < mia.ora || r.ora >= mia.ora + mia.durata);
+  return { fisse: stato.filter(r => !r.mobile).map(r => r.ora), mobili: stato.filter(r => r.mobile).map(r => r.mobile) };
+}
+function oraLibera(d, h, durata = 1, escludi) {
+  const { fisse, mobili } = situazione(d, escludi);
+  const nuove_ = Array.from({ length: durata }, (_, i) => h + i);
+  return h + durata <= 18 && !nuove_.some(x => fisse.includes(x)) && L.ciSta([...fisse, ...nuove_], mobili);
+}
+function fasciaLibera(d, f, escludi) {
+  const { fisse, mobili } = situazione(d, escludi);
+  return L.ciSta(fisse, [...mobili, f]);
+}
+// cosa si legge come orario di una consegna
+const quandoTesto = (p, g = giorno) => p.fascia && !p.confermata ? L.NOMI[p.fascia].toLowerCase() : `tra le ${p.ora} e le ${p.ora + p.durata}`;
+
 function scheda(p) {
   const chi = clienti.find(c => c.id === p.cliente_id);
   const av = L.avvisi(p);
   if (p.blocco) return `<div class="slot blocco">${orario(p)}<div>Non disponibile</div>
     <button class="mini" data-cancella="${p.id}">Sblocca</button></div>`;
-  const dettagli = [p.articolo && ['', p.articolo], p.ritiro && ['ritiro', 'Ritiro usato'],
-    p.incasso && !/^no$/i.test(p.incasso) && ['incasso', 'Incasso: ' + p.incasso],
+  const dettagli = [p.fascia && ['fascia', L.NOMI[p.fascia] + (p.confermata ? ', orario confermato' : ', orario da confermare')], p.articolo && ['', p.articolo], p.ritiro && ['ritiro', 'Ritiro usato'],
+    conIncasso(p.incasso) && ['incasso', /^s[iì]$/i.test(p.incasso) ? 'Incasso alla consegna' : 'Incasso: ' + p.incasso],
     p.preferenza && ['', 'Richiesto: ' + p.preferenza]].filter(Boolean);
-  return `<div class="slot presa ${admin() ? colore(p.cliente_id) : 'c-mio'} ${p.fatto ? 'fatto' : ''}" data-id="${p.id}">${orario(p)}
+  return `<div class="slot presa ${admin() ? colore(p.cliente_id) : 'c-mio'}${daDef(p)} ${p.fatto ? 'fatto' : ''}" data-id="${p.id}">${orario(p)}
     <div class="corpo">
       <div class="testa"><strong>${esc(p.nome)}</strong>${nuova(p.id) ? ' <em class="nuova">Nuova</em>' : ''}${p.fatto ? ' <em class="ok">Consegnata</em>' : ''}
         ${admin() && chi ? `<span class="negozio-nome">${esc(chi.nome)}</span>` : ''}</div>
@@ -151,8 +171,10 @@ function giornata() {
     return p ? scheda(p) : occ.has(h) ? '' : libero(h);
   }).join('');
   // il cliente vede solo le ore libere, più le proprie prenotazioni
-  const liberi = giorno > oggi() ? L.ORE.filter(h => !occ.has(h)) : [];
-  return `${riepilogo()}<h2>Orari liberi</h2>${liberi.map(h => libero(h)).join('') || '<p class="vuoto">Nessun orario prenotabile. Scegli un altro giorno.</p>'}
+  const liberi = giorno > oggi() ? L.ORE.filter(h => oraLibera(dati, h)) : [];
+  const fasce = giorno > oggi() ? Object.keys(L.FASCE).filter(f => fasciaLibera(dati, f)) : [];
+  return `${riepilogo()}${fasce.length ? `<h2>Senza orario preciso</h2><div class="fasce">${fasce.map(f => `<button class="btn" data-prenota-fascia="${f}">${L.NOMI[f]}</button>`).join('')}</div>` : ''}
+    <h2>Orari liberi</h2>${liberi.map(h => libero(h)).join('') || '<p class="vuoto">Nessun orario prenotabile. Scegli un altro giorno.</p>'}
     ${voci.length ? '<h2>Le tue consegne</h2>' + voci.map(scheda).join('') : ''}`;
 }
 
@@ -164,15 +186,18 @@ function settimana() {
       ? `<button class="apri-giorno" data-vai="${g}">${esc(breve(g))}</button>` : esc(breve(g))}</th>`).join('')}</tr></thead>
     <tbody>${L.ORE.map(h => `<tr><th>${fascia(h)}</th>${giorni.map(g => {
       const mia = sett[g].voci.find(v => h >= v.ora && h < v.ora + v.durata);
-      if (mia) return `<td><button class="mia ${admin() ? colore(mia.cliente_id) : 'c-mio'} ${mia.blocco ? 'bloccata' : ''} ${mia.fatto ? 'fatto' : ''} ${nuova(mia.id) ? 'da-vedere' : ''}" data-apri="${mia.id}" data-g="${g}">
-        <strong>${nuova(mia.id) ? '● ' : ''}${esc(mia.blocco ? 'Bloccato' : mia.nome)}</strong><span>${esc(mia.indirizzo)}</span></button></td>`;
-      if ((!admin() && g <= oggi()) || sett[g].occupate.includes(h)) return '<td class="chiusa"></td>';
+      if (mia) return `<td><button class="mia ${admin() ? colore(mia.cliente_id) : 'c-mio'}${daDef(mia)} ${mia.blocco ? 'bloccata' : ''} ${mia.fatto ? 'fatto' : ''} ${nuova(mia.id) ? 'da-vedere' : ''}" data-apri="${mia.id}" data-g="${g}">
+        <strong>${nuova(mia.id) ? '● ' : ''}${esc(mia.blocco ? 'Bloccato' : mia.nome)}</strong><span>${esc(mia.fascia && !mia.confermata ? L.NOMI[mia.fascia] : mia.indirizzo)}</span></button></td>`;
+      if (admin() ? sett[g].occupate.includes(h) : (g <= oggi() || !oraLibera(sett[g], h))) return '<td class="chiusa"></td>';
       return `<td><button class="prenota" data-prenota="${h}" data-g="${g}" aria-label="Prenota ${esc(umano(g))}, ${fascia(h)}">+</button></td>`;
     }).join('')}</tr>`).join('')}</tbody></table></div>
-    ${admin() ? legenda() + '<p class="vuoto">Tocca un giorno per aprirlo, oppure un orario.</p>'
+    ${chiaveFascia}${admin() ? legenda() + '<p class="vuoto">Tocca un giorno per aprirlo, oppure un orario.</p>'
       : '<p class="vuoto">Clicca un orario libero per prenotare. Puoi anche trascinare qui il tuo file Excel.</p>'}`;
 }
 
+// consegne a fascia senza orario confermato: colore ambra
+const daDef = p => L.mobile(p) ? ' a-fascia' : '';
+const chiaveFascia = '<p class="chiave-fascia">Giallo: in mattinata, pomeriggio o giornata (orario da confermare)</p>';
 const legenda = () => negozi().length ? `<ul class="legenda">${negozi().map(c => `<li class="${colore(c.id)}">${esc(c.nome)}</li>`).join('')}</ul>` : '';
 
 const daFare = () => dati.voci.filter(p => !p.blocco && !p.fatto).sort((a, b) => a.ora - b.ora);
@@ -180,7 +205,7 @@ const daFare = () => dati.voci.filter(p => !p.blocco && !p.fatto).sort((a, b) =>
 // ordine del giro: 'orario' (fasce prenotate), 'vicino' o 'lontano' (distanza dalla partenza)
 let giroModo = 'orario', partenza = null, daGps = false, calcolo = { chiave: '', ordine: [] };
 const cercate = new Map(); // indirizzi già cercati, per non ripetere le richieste
-const chiaveGiro = t => [giroModo, partenza && partenza.lat, ...t.map(p => p.id + p.indirizzo + p.comune)].join('|');
+const chiaveGiro = t => [giroModo, partenza && partenza.lat, ...t.map(p => p.id + p.indirizzo + p.comune + p.ora + p.fascia + p.confermata)].join('|');
 
 function leggiPosizione() {
   return new Promise(ok => {
@@ -202,9 +227,14 @@ async function calcolaGiro() {
     }
     Object.assign(p, cercate.get(k) || {});
   }
-  const trovate = t.filter(p => p.lat && p.lon);
-  const ordine = I.ordina(trovate, partenza || I.CENTRO, giroModo).concat(t.filter(p => !(p.lat && p.lon)));
-  calcolo = { chiave, ordine: ordine.map(p => p.id) };
+  const mobili = t.filter(L.mobile), fisse = t.filter(p => !L.mobile(p)).flatMap(p =>
+    Array.from({ length: p.durata }, (_, i) => ({ ...p, ora: p.ora + i })));
+  // ore chiuse: blocchi e consegne già fatte
+  const chiuse = dati.voci.filter(p => p.blocco || p.fatto).flatMap(p => Array.from({ length: p.durata }, (_, i) => p.ora + i));
+  const orari = I.programma(fisse, mobili, chiuse, partenza || I.CENTRO, giroModo, L.inFascia)
+    || Object.fromEntries(mobili.map(p => [p.id, p.ora]));
+  const oraDi = p => orari[p.id] ?? p.ora;
+  calcolo = { chiave, orari, ordine: t.slice().sort((a, b) => oraDi(a) - oraDi(b)).map(p => p.id) };
   aggiornaGiro();
 }
 
@@ -216,18 +246,21 @@ function contenutoGiro() {
   const scelte = `<div class="modi" role="group" aria-label="Ordine del giro">${[['orario', 'Orario'], ['vicino', 'Vicino → lontano'], ['lontano', 'Lontano → vicino']]
     .map(([m, n]) => `<button type="button" data-modo="${m}" aria-pressed="${m === giroModo}">${n}</button>`).join('')}</div>`;
   if (!t.length) return scelte + '<p class="vuoto">Nessuna consegna da fare in questo giorno.</p>';
-  let nota = 'In ordine di orario prenotato.', sposta = false;
+  let nota = 'In ordine di orario.', orari = {};
   if (giroModo !== 'orario') {
     if (calcolo.chiave !== chiaveGiro(t)) { setTimeout(calcolaGiro); return scelte + '<p class="vuoto">Calcolo il percorso…</p>'; }
-    const inOrario = t.map(p => p.id).join();
+    orari = calcolo.orari;
     t = calcolo.ordine.map(id => t.find(p => p.id === id));
-    sposta = t.map(p => p.id).join() !== inOrario;
-    nota = `Distanze in linea d'aria, partendo ${daGps ? 'dalla tua posizione' : 'dal centro di Bologna (posizione non disponibile)'}.`;
+    nota = t.some(L.mobile)
+      ? `Gli orari precisi restano fermi, le consegne a fascia sono sistemate per fare meno strada. Partenza ${daGps ? 'dalla tua posizione' : 'dal centro di Bologna (posizione non disponibile)'}.`
+      : 'Tutte le consegne hanno un orario fisso: il giro segue gli orari.';
   }
+  const daConfermare = giroModo !== 'orario' && t.some(L.mobile);
   return `${scelte}<p class="sub">${nota}</p>
-    ${sposta ? '<p class="warn">⚠ Questo ordine non segue gli orari prenotati: avvisa i clienti.</p>' : ''}
-    <ol class="giro">${t.map(p => `<li class="${colore(p.cliente_id)}"><b>${fascia(p.ora, p.durata)}</b><span><strong>${esc(p.nome)}</strong>${esc(p.indirizzo)}, ${esc(p.comune)}
-      ${giroModo !== 'orario' && !(p.lat && p.lon) ? '<em class="warn">Posizione non trovata: messa in fondo</em>' : ''}</span></li>`).join('')}</ol>
+    <ol class="giro">${t.map(p => `<li class="${colore(p.cliente_id)}${daDef(p)}"><b>${fascia(orari[p.id] ?? p.ora, p.durata)}</b><span><strong>${esc(p.nome)}</strong>${esc(p.indirizzo)}, ${esc(p.comune)}
+      ${L.mobile(p) ? `<em class="sub">${L.NOMI[p.fascia]}, da confermare</em>` : ''}
+      ${giroModo !== 'orario' && !(p.lat && p.lon) ? '<em class="warn">Posizione non trovata: distanza non calcolata</em>' : ''}</span></li>`).join('')}</ol>
+    ${daConfermare ? '<button type="button" class="btn primary" data-conferma>Conferma orari</button>' : ''}
     ${L.tratte(t).map(x => `<a class="btn primary" target="_blank" rel="noopener" href="${esc(x.url)}">Avvia in Google Maps${t.length > 10 ? ` (tappe ${x.da}–${x.a})` : ''}</a>`).join('')}`;
 }
 
@@ -270,9 +303,20 @@ function disegna() {
     </header>
     ${admin() && !vistaSett ? strisciaGiorni() : ''}
     ${admin() && !vistaSett ? `<div class="due"><main>${giornata()}</main><aside><h2>Giro del giorno</h2>${listaGiro()}
-        ${legenda()}</aside></div>`
+        ${legenda()}${chiaveFascia}</aside></div>`
       : `<main>${vistaSett ? settimana() : giornata()}</main>`}`;
 }
+
+// dal campo "Quando" ai dati salvati
+function quandoDati(quando, durata, prima) {
+  if (L.FASCE[quando]) return { fascia: quando, confermata: false, durata: 1,
+    ora: prima && prima.fascia === quando ? prima.ora : L.FASCE[quando][0] };
+  const ora = Number(quando), stessa = prima && prima.confermata && prima.ora === ora;
+  return { ora, durata: Number(durata), fascia: stessa ? prima.fascia : '', confermata: !!stessa };
+}
+
+const ARTICOLI = ['FORNO', 'FRIGORIFERO', 'LAVASTOVIGLIE', 'LAVATRICE', 'TV'];
+const conIncasso = t => !!t && !/^\s*(no|0)?\s*$/i.test(t);
 
 // separa "Via Roma 12/A" in via e numero civico
 function separa(indirizzo) {
@@ -285,10 +329,17 @@ function modulo(ora, p) {
   const ind = separa(v.indirizzo);
   const campo = (n, t, extra = '') => `<label>${t}<input name="${n}" value="${esc(v[n])}" ${extra}></label>`;
   const durate = admin() ? [1, 2, 3, 4] : [1, 2];
+  const scelto = p && p.fascia && !p.confermata ? p.fascia : ora ?? (p ? p.ora : '');
+  const id = p ? p.id : undefined;
+  const fasce = Object.keys(L.FASCE).filter(f => fasciaLibera(dati, f, id) || f === scelto);
+  const ore = L.ORE.filter(h => oraLibera(dati, h, 1, id) || h === scelto);
   apri(`<form id="modulo" data-id="${p ? p.id : ''}">
     <h2>${p ? 'Modifica' : 'Nuova consegna'} · ${esc(umano(giorno))}</h2>
-    <label>Inizio<select name="ora">${L.ORE.map(h => `<option value="${h}" ${h === v.ora ? 'selected' : ''}>${h}:00</option>`).join('')}</select></label>
-    <label>Durata<select name="durata">${durate.map(d => `<option value="${d}" ${d === v.durata ? 'selected' : ''}>${d} ${d > 1 ? 'ore' : 'ora'}</option>`).join('')}</select></label>
+    <label>Quando<select name="quando" required>
+      <optgroup label="Senza orario preciso">${fasce.map(f => `<option value="${f}" ${f === scelto ? 'selected' : ''}>${L.NOMI[f]}${f === 'giornata' ? '' : ` (${L.FASCE[f][0]}–${L.FASCE[f][1]})`}</option>`).join('')}</optgroup>
+      <optgroup label="Orario preciso">${ore.map(h => `<option value="${h}" ${h === scelto ? 'selected' : ''}>${h}:00</option>`).join('')}</optgroup>
+    </select></label>
+    <label class="solo-preciso" ${L.FASCE[scelto] ? 'hidden' : ''}>Durata<select name="durata">${durate.map(d => `<option value="${d}" ${d === v.durata ? 'selected' : ''}>${d} ${d > 1 ? 'ore' : 'ora'}</option>`).join('')}</select></label>
     ${campo('nome', 'Nome del destinatario', 'required maxlength="120"')}
     <label>Comune<input name="comune" list="comuni" value="${esc(/^bo$/i.test(v.comune) ? 'Bologna' : v.comune)}" required maxlength="80" autocomplete="off"></label>
     <datalist id="comuni">${I.COMUNI.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
@@ -298,9 +349,11 @@ function modulo(ora, p) {
     </div>
     <div id="suggerimenti" aria-live="polite"></div>
     ${campo('telefono', 'Telefono', 'type="tel" maxlength="40"')}
-    ${campo('articolo', 'Articolo', 'maxlength="200"')}
+    <label>Articolo<select name="articolo"><option value="">Scegli…</option>
+      ${[...(v.articolo && !ARTICOLI.includes(v.articolo) ? [v.articolo] : []), ...ARTICOLI].map(a => `<option value="${esc(a)}" ${a === v.articolo ? 'selected' : ''}>${esc(a)}</option>`).join('')}
+    </select></label>
     <label class="check"><input type="checkbox" name="ritiro" ${v.ritiro ? 'checked' : ''}> Ritiro dell'usato</label>
-    ${campo('incasso', 'Incasso alla consegna', 'maxlength="60"')}
+    <label class="check"><input type="checkbox" name="incasso" ${conIncasso(v.incasso) ? 'checked' : ''}> Incasso alla consegna</label>
     ${campo('note', 'Note', 'maxlength="500"')}
     <button class="btn primary">Salva</button><button type="button" class="btn" data-chiudi>Chiudi</button></form>`);
   scelta = null;
@@ -358,7 +411,8 @@ async function leggiExcel(file) {
     if (g) giorno = g;
     dati = await DB.giorno(giorno); disegna();
     if (!admin() && giorno <= oggi()) throw new Error('Si prenota solo da domani in poi.');
-    bozza = L.assegna(voci, dati.occupate);
+    bozza = L.assegna(voci.map(v => ({ ...v, fascia: L.fasciaDaTesto(v.preferenza) })), dati.occupate)
+      .map(r => ({ ...r, quando: r.fascia || (r.ora === null ? '' : r.ora) }));
     anteprima(!g);
   });
 }
@@ -371,9 +425,10 @@ function anteprima(senzaData) {
     ${bozza.map((r, i) => `<fieldset><strong>${esc(r.nome)}</strong><div>${esc(r.indirizzo)}</div>
       <div class="sub">Richiesto: ${esc(r.preferenza || 'qualsiasi')}</div>
       ${L.avvisi(r).length ? `<div class="warn">⚠ ${esc(L.avvisi(r).join(', '))}</div>` : ''}
-      ${r.ora === null ? '<div class="warn">⚠ nessun posto nella fascia richiesta</div>' : ''}
-      <select name="o${i}" aria-label="Ora per ${esc(r.nome)}"><option value="">Non importare</option>
-      ${L.ORE.filter(h => !occ.has(h)).map(h => `<option value="${h}" ${h === r.ora ? 'selected' : ''}>${fascia(h)}</option>`).join('')}</select></fieldset>`).join('')}
+      ${r.quando === '' ? '<div class="warn">⚠ nessun posto nella fascia richiesta</div>' : ''}
+      <select name="o${i}" aria-label="Quando per ${esc(r.nome)}"><option value="">Non importare</option>
+      ${Object.keys(L.FASCE).filter(f => fasciaLibera(dati, f)).map(f => `<option value="${f}" ${f === r.quando ? 'selected' : ''}>${L.NOMI[f]}</option>`).join('')}
+      ${L.ORE.filter(h => oraLibera(dati, h)).map(h => `<option value="${h}" ${h === r.quando ? 'selected' : ''}>${fascia(h)}</option>`).join('')}</select></fieldset>`).join('')}
     <button class="btn primary">Prenota</button><button type="button" class="btn" data-chiudi>Annulla</button></form>`);
 }
 
@@ -418,13 +473,20 @@ document.addEventListener('click', e => {
 });
 
 document.addEventListener('click', async e => {
-  const el = e.target.closest('[data-demo],[data-esci],[data-giorno],[data-prenota],[data-blocca],[data-cancella],[data-fatto],[data-modifica],[data-giro],[data-chiudi],[data-vai],[data-apri],[data-vista],[data-password],[data-nuove],[data-nuova],[data-viste],[data-blocca-giorno],[data-sblocca-giorno],[data-modo],[data-via],[data-dimenticata],[data-accesso]');
+  const el = e.target.closest('[data-demo],[data-esci],[data-giorno],[data-prenota],[data-blocca],[data-cancella],[data-fatto],[data-modifica],[data-giro],[data-chiudi],[data-vai],[data-apri],[data-vista],[data-password],[data-nuove],[data-nuova],[data-viste],[data-blocca-giorno],[data-sblocca-giorno],[data-modo],[data-via],[data-dimenticata],[data-accesso],[data-prenota-fascia],[data-conferma]');
   if (!el) return;
   const d = el.dataset;
   const voce = id => dati.voci.find(p => p.id === id);
   if ('demo' in d) return entrato(await DB.entra(d.demo));
   if ('esci' in d) { await DB.esci(); return entrato(null); }
   if ('chiudi' in d) return chiudi();
+  if ('prenotaFascia' in d) return modulo(d.prenotaFascia);
+  if ('conferma' in d) {
+    const orari = daFare().filter(L.mobile).map(p => ({ id: p.id, ora: calcolo.orari[p.id] }));
+    if (await prova(() => DB.conferma(orari))) avviso('Orari confermati: ora puoi avvisare i clienti.');
+    calcolo = { chiave: '', ordine: [] };
+    return carica();
+  }
   if ('dimenticata' in d) return moduloRecupero();
   if ('accesso' in d) return accesso();
   if ('via' in d) {
@@ -486,6 +548,8 @@ document.addEventListener('input', e => {
 });
 
 document.addEventListener('change', e => {
+  // la durata si sceglie solo con un orario preciso
+  if (e.target.name === 'quando') e.target.form.querySelector('.solo-preciso').hidden = !!L.FASCE[e.target.value];
   if (e.target.id === 'data' && e.target.value) { giorno = e.target.value; carica(); }
   if (e.target.id === 'excel' && e.target.files[0]) leggiExcel(e.target.files[0]);
 });
@@ -516,12 +580,14 @@ document.addEventListener('submit', async e => {
   }
   let ok;
   if (f.id === 'modulo') {
-    const p = await conPosizione({ ...v, ora: Number(v.ora), durata: Number(v.durata), ritiro: 'ritiro' in v },
-      dati.voci.find(x => x.id === f.dataset.id));
+    const prima = dati.voci.find(x => x.id === f.dataset.id);
+    const { quando, durata, ...resto } = v;
+    const p = await conPosizione({ ...resto, ...quandoDati(quando, durata, prima), ritiro: 'ritiro' in v,
+      incasso: !('incasso' in v) ? 'NO' : prima && conIncasso(prima.incasso) ? prima.incasso : 'SI' }, prima);
     ok = await prova(() => f.dataset.id ? DB.modifica(f.dataset.id, p) : DB.aggiungi([{ ...p, giorno, cliente_id: io.id }]));
   } else {
-    const lista = bozza.map((r, i) => ({ ...r, giorno, durata: 1, ora: v['o' + i] === '' ? null : Number(v['o' + i]), cliente_id: v.cliente || io.id }))
-      .filter(r => r.ora !== null);
+    const lista = bozza.map(({ quando, ...r }, i) => v['o' + i] === '' ? null
+      : { ...r, giorno, cliente_id: v.cliente || io.id, ...quandoDati(v['o' + i], 1) }).filter(Boolean);
     if (!lista.length) return avviso('Nessuna riga selezionata.');
     ok = await prova(() => DB.aggiungi(lista)); // tutto o niente
   }

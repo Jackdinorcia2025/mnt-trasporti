@@ -15,10 +15,18 @@
     let io = null;
     const salva = () => { try { localStorage.setItem('consegne:demo', JSON.stringify(memoria)); } catch (e) {} };
     const ore = p => Array.from({ length: p.durata }, (_, i) => p.ora + i);
-    const libera = (p, escludi) => {
-      if (p.ora + p.durata > 18) throw new Error('La consegna finirebbe dopo le 18.');
-      const prese = memoria.filter(x => x.giorno === p.giorno && x.id !== escludi).flatMap(ore);
-      if (ore(p).some(h => prese.includes(h))) throw new Error(OCCUPATO);
+    // stesse regole del database: niente sovrapposizioni, le consegne a fascia si spostano
+    const sistema = g => {
+      const tutte = memoria.filter(p => p.giorno === g);
+      if (!L.riordina(tutte)) throw new Error(OCCUPATO);
+      const prese = tutte.flatMap(ore);
+      if (tutte.some(p => p.ora + p.durata > 18)) throw new Error('La consegna finirebbe dopo le 18.');
+      if (new Set(prese).size !== prese.length) throw new Error(OCCUPATO);
+    };
+    const tutto = (fai, giorni) => {
+      const prima = JSON.stringify(memoria);
+      try { fai(); giorni().forEach(sistema); } catch (e) { memoria = JSON.parse(prima); throw e; }
+      salva();
     };
     return {
       utenti,
@@ -30,8 +38,16 @@
         const tutte = memoria.filter(p => p.giorno === g);
         return {
           occupate: tutte.flatMap(ore),
+          stato: tutte.flatMap(p => ore(p).map(h => ({ ora: h, mobile: L.mobile(p) ? p.fascia : '' }))),
           voci: tutte.filter(p => io.ruolo === 'admin' || p.cliente_id === io.id).map(p => ({ ...p }))
         };
+      },
+      async conferma(orari) {
+        const giorni = new Set();
+        tutto(() => orari.forEach(o => {
+          const p = memoria.find(x => x.id === o.id);
+          p.ora = o.ora; p.confermata = true; giorni.add(p.giorno);
+        }), () => [...giorni]);
       },
       async nuove(dopo) {
         return memoria.filter(p => !p.blocco && p.cliente_id !== io.id && p.creata_il > dopo).map(p => ({ ...p }));
@@ -41,19 +57,12 @@
       async nuovaPassword() {},
       async password() { throw new Error('In demo la password non si può cambiare.'); },
       async aggiungi(lista) {
-        const prima = memoria.slice();
-        try {
-          for (const p of lista) {
-            const n = { durata: 1, fatto: false, blocco: false, ...p, id: crypto.randomUUID(), creata_il: new Date().toISOString() };
-            libera(n); memoria.push(n);
-          }
-        } catch (e) { memoria = prima; throw e; }
-        salva();
+        tutto(() => lista.forEach(p => memoria.push({ durata: 1, fatto: false, blocco: false, fascia: '', confermata: false, ...p, id: crypto.randomUUID(), creata_il: new Date().toISOString() })),
+          () => [...new Set(lista.map(p => p.giorno))]);
       },
       async modifica(id, campi) {
-        const i = memoria.findIndex(p => p.id === id);
-        const n = { ...memoria[i], ...campi };
-        libera(n, id); memoria[i] = n; salva();
+        const p = memoria.find(x => x.id === id);
+        tutto(() => Object.assign(p, campi), () => [p.giorno]);
       },
       async cancella(id) { memoria = memoria.filter(p => p.id !== id); salva(); }
     };
@@ -82,11 +91,12 @@
       async esci() { await sb.auth.signOut(); io = null; },
       async clienti() { return ok(await sb.from('profili').select('*').order('nome')); },
       async giorno(g) {
-        const [voci, occupate] = await Promise.all([
+        const [voci, stato] = await Promise.all([
           sb.from('prenotazioni').select('*').eq('giorno', g).order('ora'),
-          sb.rpc('ore_occupate', { g })
+          sb.rpc('stato_giorno', { g })
         ]);
-        return { voci: ok(voci), occupate: ok(occupate) };
+        const righe = ok(stato);
+        return { voci: ok(voci), stato: righe, occupate: righe.map(r => r.ora) };
       },
       async nuove(dopo) {
         return ok(await sb.from('prenotazioni').select('*').eq('blocco', false).neq('cliente_id', io.id)
@@ -103,6 +113,7 @@
         if (prova.error) throw new Error('La password attuale non è corretta.');
         ok(await sb.auth.updateUser({ password: nuova, current_password: attuale }));
       },
+      async conferma(orari) { ok(await sb.rpc('conferma_orari', { orari })); },
       async aggiungi(lista) { ok(await sb.from('prenotazioni').insert(lista)); },
       async modifica(id, campi) { ok(await sb.from('prenotazioni').update(campi).eq('id', id)); },
       async cancella(id) {

@@ -72,8 +72,9 @@
       const g = k => c[k] < 0 ? '' : pulisci((r || [])[c[k]]);
       return {
         nome: g('nome'), indirizzo: g('indirizzo'), comune: g('comune'), telefono: g('telefono'),
-        articolo: g('articolo'), ritiro: /^S/i.test(g('ritiro')), incasso: g('incasso'),
-        note: g('note'), preferenza: g('orario')
+        articolo: g('articolo'), ritiro: /^S/i.test(g('ritiro')), incasso: /^\s*(no|0)?\s*$/i.test(g('incasso')) ? 'NO' : 'SI',
+        // un importo scritto nel file non va perso: finisce nelle note
+        note: [g('note'), /^\s*(no|0|1|s[iì]?)?\s*$/i.test(g('incasso')) ? '' : 'Incasso: ' + g('incasso')].filter(Boolean).join(' - '), preferenza: g('orario')
       };
     }).filter(v => v.nome && v.indirizzo);
     return { giorno, voci };
@@ -105,6 +106,42 @@
     return /^3\d{9}$/.test(n) ? `https://wa.me/39${n}?text=${encodeURIComponent(testo)}` : '';
   }
 
-  const api = { whatsapp, ORE, finestra, oreCompatibili, assegna, avvisi, leggiFoglio, testoMappa, tratte };
+  // fasce larghe: [prima ora, limite]
+  const FASCE = { mattina: [8, 13], pomeriggio: [13, 18], giornata: [8, 18] };
+  const NOMI = { mattina: 'In mattinata', pomeriggio: 'Nel pomeriggio', giornata: 'In giornata' };
+  const mobile = p => !!p.fascia && !p.confermata && !p.fatto;
+  const oreDi = p => Array.from({ length: p.durata || 1 }, (_, i) => p.ora + i);
+  const inFascia = (h, f) => h >= FASCE[f][0] && h < FASCE[f][1];
+
+  // tutte le consegne a fascia trovano ancora un'ora? (fisse = ore non spostabili, mobili = elenco di fasce)
+  function ciSta(fisse, mobili) {
+    const libere = ORE.filter(h => !fisse.includes(h));
+    const n = f => mobili.filter(x => x === f).length;
+    return mobili.length <= libere.length
+      && n('mattina') <= libere.filter(h => h < 13).length
+      && n('pomeriggio') <= libere.filter(h => h >= 13).length;
+  }
+
+  // come la funzione del database: ridà un'ora alle consegne a fascia; false se non ci stanno
+  function riordina(voci) {
+    const prese = new Set(voci.filter(p => !mobile(p)).flatMap(oreDi));
+    const ordine = voci.filter(mobile).sort((a, b) => (a.fascia === 'giornata') - (b.fascia === 'giornata'));
+    return ordine.every(p => {
+      const h = ORE.filter(h => inFascia(h, p.fascia) && !prese.has(h)).pop();
+      if (h === undefined) return false;
+      prese.add(h); p.ora = h; return true;
+    });
+  }
+
+  // testo dell'Excel che indica una fascia larga ('' = orario preciso)
+  function fasciaDaTesto(t) {
+    const s = String(t || '').toUpperCase().trim();
+    if (/\d/.test(s)) return '';
+    if (/MATTIN/.test(s)) return 'mattina';
+    if (/POMER/.test(s)) return 'pomeriggio';
+    return 'giornata';
+  }
+
+  const api = { FASCE, NOMI, mobile, inFascia, ciSta, riordina, fasciaDaTesto, whatsapp, ORE, finestra, oreCompatibili, assegna, avvisi, leggiFoglio, testoMappa, tratte };
   if (typeof module !== 'undefined') module.exports = api; else root.L = api;
 })(this);

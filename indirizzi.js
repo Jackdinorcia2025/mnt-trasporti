@@ -68,6 +68,42 @@
     return catena(prima, s, modo === 'lontano' ? partenza : null);
   }
 
-  const api = { COMUNI, CENTRO, espandi, vie, posizione, km, ordina };
+  // Gli orari precisi restano fermi; le consegne a fascia vengono messe nelle ore rimaste
+  // in modo da fare meno strada (programmazione dinamica: al massimo 10 consegne).
+  function programma(fisse, mobili, oreChiuse, partenza, modo, ammessa) {
+    const tutte = [...mobili, ...fisse], n = tutte.length, m = mobili.length;
+    const d = (a, b) => (a && b && a.lat && b.lat) ? km(a, b) : 0;
+    let stati = new Map([['0|-1', { costo: 0, scelte: [] }]]);
+    for (let h = 8; h < 18; h++) {
+      const prossimi = new Map();
+      const metti = (k, v) => { const x = prossimi.get(k); if (!x || v.costo < x.costo) prossimi.set(k, v); };
+      for (const [k, s] of stati) {
+        const [mask, ultimo] = k.split('|').map(Number);
+        // "lontano": il tratto fino alla prima tappa non conta, conta il ritorno alla partenza
+        const tratto = j => ultimo < 0 ? (modo === 'lontano' ? 0 : d(partenza, tutte[j])) : d(tutte[ultimo], tutte[j]);
+        const fissa = fisse.findIndex(f => f.ora === h);
+        if (fissa >= 0) {
+          const j = m + fissa;
+          metti(mask + '|' + j, { costo: s.costo + tratto(j), scelte: s.scelte });
+          continue;
+        }
+        metti(k, s);
+        if (oreChiuse.includes(h)) continue;
+        for (let j = 0; j < m; j++) if (!(mask & 1 << j) && ammessa(h, mobili[j].fascia))
+          metti((mask | 1 << j) + '|' + j, { costo: s.costo + tratto(j) + h * 1e-6, scelte: [...s.scelte, [mobili[j].id, h]] });
+      }
+      stati = prossimi;
+    }
+    let migliore = null, minimo = Infinity;
+    for (const [k, s] of stati) {
+      const [mask, ultimo] = k.split('|').map(Number);
+      if (mask !== (1 << m) - 1) continue;
+      const costo = s.costo + (modo === 'lontano' && ultimo >= 0 ? d(tutte[ultimo], partenza) : 0);
+      if (costo < minimo) { minimo = costo; migliore = s.scelte; }
+    }
+    return migliore && Object.fromEntries(migliore);
+  }
+
+  const api = { programma, COMUNI, CENTRO, espandi, vie, posizione, km, ordina };
   if (typeof module !== 'undefined') module.exports = api; else root.I = api;
 })(this);

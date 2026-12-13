@@ -225,3 +225,19 @@ dialog{border-radius:18px;box-shadow:0 24px 70px #0006}
 .voci button{display:block;width:100%;text-align:left;background:none;border:0;border-radius:8px;min-height:44px;padding:8px 12px}
 .voci button:hover{background:var(--bg)}
 @media (max-width:600px){.menu .chi{display:none}.menu summary{padding-right:10px}}
+.fasce{display:flex;flex-wrap:wrap;gap:8px}.fasce .btn{flex:1;min-width:140px;margin:0;border-color:#9DCB8D;color:var(--verde-scuro)}
+.ora.larga b{font-size:15px;hyphens:manual;padding:0 4px}
+.dettagli .fascia{background:#EFE7FA;color:#4C2A80;font-weight:600}
+[hidden]{display:none!important}
+/* consegne a fascia: ambra */
+.chiave-fascia{display:flex;gap:8px;align-items:center;font-size:13.5px;color:var(--muto);margin:12px 0}
+.chiave-fascia::before{content:'';flex:none;width:14px;height:14px;border-radius:4px;background:#FFC928}
+.titolare td .mia.a-fascia,.negozio td .mia.a-fascia,td .mia.a-fascia{background:#FFC928;color:#2B2100}
+.titolare td .mia.a-fascia{box-shadow:inset 6px 0 0 var(--tinta)}
+.titolare td .mia.a-fascia.da-vedere{box-shadow:inset 6px 0 0 var(--tinta),inset 0 0 0 3px var(--verde)}
+.slot.presa.a-fascia>.ora{background:#FFC928;color:#2B2100}
+.slot.presa.a-fascia>.ora span{color:#2B2100}
+.giro li.a-fascia b{background:#FFC928;color:#2B2100}
+.dettagli .fascia{background:#FFF0BF;color:#5C4400}
+.fasce .btn{background:#FFF0BF;border-color:#E0AE12;color:#5C4400}
+.barra .a-fascia{background:#FFC928!important}

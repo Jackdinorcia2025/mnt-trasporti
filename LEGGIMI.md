@@ -49,3 +49,8 @@ Senza un server SMTP proprio, Supabase spedisce solo ai membri del team del prog
    porta 465, utente = indirizzo Gmail, password = "password per le app" (serve la verifica in due passaggi).
 2. Authentication > URL Configuration: Site URL e Redirect URLs =
    https://jackdinorcia2025.github.io/mnt-trasporti/
+
+## Fasce orarie
+Eseguire **aggiornamento-fasce.sql** in SQL Editor, una volta, prima di caricare questa versione.
+- Mattina 8–13, pomeriggio 13–18, giornata 8–18: occupano comunque uno dei 10 posti (1 ora).
+- L'ora resta provvisoria finché il titolare non preme "Conferma orari" nel giro (modo vicino o lontano).
