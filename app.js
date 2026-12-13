@@ -31,14 +31,16 @@ async function prova(fn) { try { await fn(); return true; } catch (e) { avviso(e
 function apri(html) { const d = $('#foglio'); d.innerHTML = html; if (!d.open) d.showModal(); }
 function chiudi() { $('#foglio').close(); }
 
-async function carica() {
+async function carica(silenzioso) {
+  const prima = JSON.stringify(sett);
   await prova(async () => {
     const giorni = Array.from({ length: 7 }, (_, i) => piu(lunedi(giorno), i));
     const letti = await Promise.all(giorni.map(g => DB.giorno(g)));
     sett = Object.fromEntries(giorni.map((g, i) => [g, letti[i]]));
     dati = sett[giorno];
   });
-  disegna();
+  // il controllo periodico ridisegna solo se è cambiato qualcosa
+  if (!silenzioso || JSON.stringify(sett) !== prima) disegna();
 }
 
 function accesso() {
@@ -270,5 +272,8 @@ pc.addEventListener('change', () => { if (io) disegna(); });
 
 // aggiorna gli slot quando si torna sull'app
 document.addEventListener('visibilitychange', () => { if (!document.hidden && io && !$('#foglio').open) carica(); });
+
+// controlla le nuove prenotazioni ogni 30 secondi, con l'app in primo piano
+setInterval(() => { if (io && !document.hidden && !$('#foglio').open) carica(true); }, 30000);
 
 prova(async () => entrato(await DB.sessione())).then(ok => { if (!ok) accesso(); });
