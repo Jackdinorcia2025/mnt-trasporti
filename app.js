@@ -133,10 +133,57 @@ const legenda = () => negozi().length ? `<ul class="legenda">${negozi().map(c =>
 
 const daFare = () => dati.voci.filter(p => !p.blocco && !p.fatto).sort((a, b) => a.ora - b.ora);
 
-function listaGiro() {
-  const t = daFare();
-  if (!t.length) return '<p class="vuoto">Nessuna consegna da fare in questo giorno.</p>';
-  return `<ol class="giro">${t.map(p => `<li class="${colore(p.cliente_id)}"><b>${fascia(p.ora, p.durata)}</b><span><strong>${esc(p.nome)}</strong>${esc(p.indirizzo)}</span></li>`).join('')}</ol>
+// ordine del giro: 'orario' (fasce prenotate), 'vicino' o 'lontano' (distanza dalla partenza)
+let giroModo = 'orario', partenza = null, daGps = false, calcolo = { chiave: '', ordine: [] };
+const cercate = new Map(); // indirizzi già cercati, per non ripetere le richieste
+const chiaveGiro = t => [giroModo, partenza && partenza.lat, ...t.map(p => p.id + p.indirizzo + p.comune)].join('|');
+
+function leggiPosizione() {
+  return new Promise(ok => {
+    if (!navigator.geolocation) return ok(null);
+    navigator.geolocation.getCurrentPosition(p => ok({ lat: p.coords.latitude, lon: p.coords.longitude }), () => ok(null), { timeout: 8000 });
+  });
+}
+
+async function calcolaGiro() {
+  const t = daFare(), chiave = chiaveGiro(t);
+  if (calcolo.inCorso === chiave) return;
+  calcolo = { chiave: '', ordine: [], inCorso: chiave };
+  for (const p of t) {
+    if (p.lat && p.lon) continue;
+    const k = p.indirizzo + '|' + p.comune;
+    if (!cercate.has(k)) {
+      try { cercate.set(k, await I.posizione(p.indirizzo, p.comune)); } catch (e) { continue; }
+      if (cercate.get(k)) DB.modifica(p.id, cercate.get(k)).catch(() => {});
+    }
+    Object.assign(p, cercate.get(k) || {});
+  }
+  const trovate = t.filter(p => p.lat && p.lon);
+  const ordine = I.ordina(trovate, partenza || I.CENTRO, giroModo).concat(t.filter(p => !(p.lat && p.lon)));
+  calcolo = { chiave, ordine: ordine.map(p => p.id) };
+  aggiornaGiro();
+}
+
+function aggiornaGiro() { document.querySelectorAll('.pannello-giro').forEach(el => { el.innerHTML = contenutoGiro(); }); }
+const listaGiro = () => `<div class="pannello-giro">${contenutoGiro()}</div>`;
+
+function contenutoGiro() {
+  let t = daFare();
+  const scelte = `<div class="modi" role="group" aria-label="Ordine del giro">${[['orario', 'Orario'], ['vicino', 'Vicino → lontano'], ['lontano', 'Lontano → vicino']]
+    .map(([m, n]) => `<button type="button" data-modo="${m}" aria-pressed="${m === giroModo}">${n}</button>`).join('')}</div>`;
+  if (!t.length) return scelte + '<p class="vuoto">Nessuna consegna da fare in questo giorno.</p>';
+  let nota = 'In ordine di orario prenotato.', sposta = false;
+  if (giroModo !== 'orario') {
+    if (calcolo.chiave !== chiaveGiro(t)) { setTimeout(calcolaGiro); return scelte + '<p class="vuoto">Calcolo il percorso…</p>'; }
+    const inOrario = t.map(p => p.id).join();
+    t = calcolo.ordine.map(id => t.find(p => p.id === id));
+    sposta = t.map(p => p.id).join() !== inOrario;
+    nota = `Distanze in linea d'aria, partendo ${daGps ? 'dalla tua posizione' : 'dal centro di Bologna (posizione non disponibile)'}.`;
+  }
+  return `${scelte}<p class="sub">${nota}</p>
+    ${sposta ? '<p class="warn">⚠ Questo ordine non segue gli orari prenotati: avvisa i clienti.</p>' : ''}
+    <ol class="giro">${t.map(p => `<li class="${colore(p.cliente_id)}"><b>${fascia(p.ora, p.durata)}</b><span><strong>${esc(p.nome)}</strong>${esc(p.indirizzo)}, ${esc(p.comune)}
+      ${giroModo !== 'orario' && !(p.lat && p.lon) ? '<em class="warn">Posizione non trovata: messa in fondo</em>' : ''}</span></li>`).join('')}</ol>
     ${L.tratte(t).map(x => `<a class="btn primary" target="_blank" rel="noopener" href="${esc(x.url)}">Avvia in Google Maps${t.length > 10 ? ` (tappe ${x.da}–${x.a})` : ''}</a>`).join('')}`;
 }
 
@@ -174,8 +221,15 @@ function disegna() {
       : `<main>${vistaSett ? settimana() : giornata()}</main>`}`;
 }
 
+// separa "Via Roma 12/A" in via e numero civico
+function separa(indirizzo) {
+  const m = String(indirizzo || '').match(/^(.*?)[\s,]+(\d+\s*(?:[\/-]?\s*[A-Za-z0-9]{1,3})?|snc)$/i);
+  return m ? { via: m[1], civico: m[2] } : { via: indirizzo || '', civico: '' };
+}
+
 function modulo(ora, p) {
   const v = p || { nome: '', indirizzo: '', comune: 'Bologna', telefono: '', articolo: '', incasso: '', note: '', durata: 1, ora };
+  const ind = separa(v.indirizzo);
   const campo = (n, t, extra = '') => `<label>${t}<input name="${n}" value="${esc(v[n])}" ${extra}></label>`;
   const durate = admin() ? [1, 2, 3, 4] : [1, 2];
   apri(`<form id="modulo" data-id="${p ? p.id : ''}">
@@ -183,14 +237,46 @@ function modulo(ora, p) {
     <label>Inizio<select name="ora">${L.ORE.map(h => `<option value="${h}" ${h === v.ora ? 'selected' : ''}>${h}:00</option>`).join('')}</select></label>
     <label>Durata<select name="durata">${durate.map(d => `<option value="${d}" ${d === v.durata ? 'selected' : ''}>${d} ${d > 1 ? 'ore' : 'ora'}</option>`).join('')}</select></label>
     ${campo('nome', 'Nome del destinatario', 'required maxlength="120"')}
-    ${campo('indirizzo', 'Via e numero civico', 'required maxlength="200"')}
-    ${campo('comune', 'Comune', 'required maxlength="80"')}
+    <label>Comune<input name="comune" list="comuni" value="${esc(/^bo$/i.test(v.comune) ? 'Bologna' : v.comune)}" required maxlength="80" autocomplete="off"></label>
+    <datalist id="comuni">${I.COMUNI.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
+    <div class="riga-via">
+      <label>Via<input name="via" value="${esc(ind.via)}" required maxlength="180" autocomplete="off" placeholder="Scrivi e scegli"></label>
+      <label>Civico<input name="civico" value="${esc(ind.civico)}" required maxlength="12" autocomplete="off"></label>
+    </div>
+    <div id="suggerimenti" aria-live="polite"></div>
     ${campo('telefono', 'Telefono', 'type="tel" maxlength="40"')}
     ${campo('articolo', 'Articolo', 'maxlength="200"')}
     <label class="check"><input type="checkbox" name="ritiro" ${v.ritiro ? 'checked' : ''}> Ritiro dell'usato</label>
     ${campo('incasso', 'Incasso alla consegna', 'maxlength="60"')}
     ${campo('note', 'Note', 'maxlength="500"')}
     <button class="btn primary">Salva</button><button type="button" class="btn" data-chiudi>Chiudi</button></form>`);
+  scelta = null;
+}
+
+// suggerimenti delle vie mentre si scrive
+let scelta = null, attesa, richiesta = 0;
+function suggerisci(f) {
+  clearTimeout(attesa);
+  const box = f.querySelector('#suggerimenti'), testo = f.via.value.trim(), comune = f.comune.value.trim(), n = ++richiesta;
+  box.innerHTML = '';
+  if (testo.length < 3 || !comune) return;
+  attesa = setTimeout(async () => {
+    try {
+      const vie = await I.vie(testo, comune);
+      if (n !== richiesta || !box.isConnected) return;
+      box.innerHTML = vie.length ? vie.map(v => `<button type="button" data-via="${esc(v.nome)}" data-lat="${v.lat}" data-lon="${v.lon}">${esc(v.nome)}</button>`).join('')
+        : '<p class="sub">Nessuna via trovata: controlla il comune, oppure scrivila per intero.</p>';
+    } catch (e) { if (n === richiesta) box.innerHTML = '<p class="sub">Suggerimenti non disponibili: scrivi la via per intero.</p>'; }
+  }, 400);
+}
+
+// posizione da salvare: numero civico se il servizio lo trova, altrimenti la via scelta
+async function conPosizione(p, prima) {
+  p.indirizzo = `${p.via.trim()} ${p.civico.trim()}`;
+  delete p.via; delete p.civico;
+  if (prima && prima.indirizzo === p.indirizzo && prima.comune === p.comune && prima.lat) return p;
+  const trovata = await I.posizione(p.indirizzo, p.comune).catch(() => null);
+  return Object.assign(p, trovata || scelta || { lat: null, lon: null });
 }
 
 function elencoNuove() {
@@ -252,13 +338,24 @@ async function entrato(u) {
 }
 
 document.addEventListener('click', async e => {
-  const el = e.target.closest('[data-demo],[data-esci],[data-giorno],[data-prenota],[data-blocca],[data-cancella],[data-fatto],[data-modifica],[data-giro],[data-chiudi],[data-vai],[data-apri],[data-vista],[data-password],[data-nuove],[data-nuova],[data-viste],[data-blocca-giorno],[data-sblocca-giorno]');
+  const el = e.target.closest('[data-demo],[data-esci],[data-giorno],[data-prenota],[data-blocca],[data-cancella],[data-fatto],[data-modifica],[data-giro],[data-chiudi],[data-vai],[data-apri],[data-vista],[data-password],[data-nuove],[data-nuova],[data-viste],[data-blocca-giorno],[data-sblocca-giorno],[data-modo],[data-via]');
   if (!el) return;
   const d = el.dataset;
   const voce = id => dati.voci.find(p => p.id === id);
   if ('demo' in d) return entrato(await DB.entra(d.demo));
   if ('esci' in d) { await DB.esci(); return entrato(null); }
   if ('chiudi' in d) return chiudi();
+  if ('via' in d) {
+    const f = el.closest('form');
+    f.via.value = d.via; scelta = { lat: Number(d.lat), lon: Number(d.lon) };
+    f.querySelector('#suggerimenti').innerHTML = ''; richiesta++;
+    return f.civico.focus();
+  }
+  if ('modo' in d) {
+    giroModo = d.modo; calcolo = { chiave: '', ordine: [] };
+    if (giroModo !== 'orario') { const qui = await leggiPosizione(); daGps = !!qui; partenza = qui; }
+    return aggiornaGiro();
+  }
   if ('password' in d) return moduloPassword();
   if ('nuove' in d) return elencoNuove();
   if ('nuova' in d) { chiudi(); giorno = d.nuova; cambiaVista('giorno'); return carica(); }
@@ -293,6 +390,12 @@ document.addEventListener('click', async e => {
   carica();
 });
 
+document.addEventListener('input', e => {
+  const f = e.target.form;
+  if (!f || f.id !== 'modulo' || !['via', 'comune'].includes(e.target.name)) return;
+  scelta = null; suggerisci(f);
+});
+
 document.addEventListener('change', e => {
   if (e.target.id === 'data' && e.target.value) { giorno = e.target.value; carica(); }
   if (e.target.id === 'excel' && e.target.files[0]) leggiExcel(e.target.files[0]);
@@ -309,7 +412,8 @@ document.addEventListener('submit', async e => {
   }
   let ok;
   if (f.id === 'modulo') {
-    const p = { ...v, ora: Number(v.ora), durata: Number(v.durata), ritiro: 'ritiro' in v };
+    const p = await conPosizione({ ...v, ora: Number(v.ora), durata: Number(v.durata), ritiro: 'ritiro' in v },
+      dati.voci.find(x => x.id === f.dataset.id));
     ok = await prova(() => f.dataset.id ? DB.modifica(f.dataset.id, p) : DB.aggiungi([{ ...p, giorno, cliente_id: io.id }]));
   } else {
     const lista = bozza.map((r, i) => ({ ...r, giorno, durata: 1, ora: v['o' + i] === '' ? null : Number(v['o' + i]), cliente_id: v.cliente || io.id }))

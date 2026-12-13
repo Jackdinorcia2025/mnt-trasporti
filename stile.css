@@ -98,3 +98,11 @@ dialog .riga-nuova{justify-content:flex-start;text-align:left}
 input,select{font-size:16px}
 header{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
 body{padding-bottom:env(safe-area-inset-bottom)}
+.riga-via{display:grid;grid-template-columns:1fr 92px;gap:8px}
+#suggerimenti{margin:-4px 0 10px}
+#suggerimenti button{display:block;width:100%;text-align:left;background:var(--carta);border:1px solid var(--linea);border-bottom:0;padding:11px 12px;min-height:44px}
+#suggerimenti button:last-child{border-bottom:1px solid var(--linea)}
+.modi{display:grid;gap:6px;margin-bottom:10px}
+.modi button{min-height:40px;background:var(--carta);border:1px solid var(--linea);border-radius:8px;font-weight:600}
+.modi button[aria-pressed=true]{background:var(--blu);color:#fff;border-color:var(--blu)}
+.giro em{display:block;font-style:normal}

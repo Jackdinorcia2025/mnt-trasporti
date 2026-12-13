@@ -34,7 +34,9 @@ I dati sono finti e restano solo sul tuo dispositivo.
 - Excel: stesse colonne del file di esempio (ORARIO, CLIENTE, INDIRIZZO...). Si importa dopo un'anteprima.
 
 ## Limiti di questa versione
-- Il giro segue l'orario prenotato; non calcola distanze o tempi di percorrenza.
+- Il giro si ordina per orario o per distanza in linea d'aria (non tempi di guida).
+- Vie e posizioni arrivano da OpenStreetMap tramite photon.komoot.io, servizio gratuito senza garanzie:
+  riceve gli indirizzi cercati. Se non risponde, si scrive la via a mano.
 - Il calendario si aggiorna da solo ogni 30 secondi (non in tempo reale).
 - Le nuove prenotazioni sono segnalate dentro l'app ("Nuove"), senza notifiche ad app chiusa. Il segno di "vista" vale per quel dispositivo.
 - "Avvisa" apre WhatsApp con il messaggio pronto: l'invio resta manuale.
