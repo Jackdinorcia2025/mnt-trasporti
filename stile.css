@@ -106,3 +106,108 @@ body{padding-bottom:env(safe-area-inset-bottom)}
 .modi button{min-height:40px;background:var(--carta);border:1px solid var(--linea);border-radius:8px;font-weight:600}
 .modi button[aria-pressed=true]{background:var(--blu);color:#fff;border-color:var(--blu)}
 .giro em{display:block;font-style:normal}
+.collegamento{display:block;margin:14px auto 0;background:none;border:0;text-decoration:underline;color:var(--muto);min-height:40px}
+
+/* ---------- veste grafica ---------- */
+:root{--bg:#F1F3F0;--linea:#DDE2DA;--ombra:0 1px 2px #1f20230f,0 4px 14px #1f20230a;--verde-scuro:#2F7D27}
+header{box-shadow:var(--ombra);border-bottom:0;background:linear-gradient(90deg,var(--verde-scuro),var(--verde)) bottom/100% 4px no-repeat,var(--carta);padding:10px 20px 14px}
+.data{font-size:22px;font-stretch:85%;letter-spacing:-.01em}
+.freccia{border-radius:50%;background:var(--bg);border:0}
+.viste{background:var(--bg);border:0;padding:3px;border-radius:22px}
+.viste button{border-radius:19px;min-height:38px}
+.btn,.mini{border-radius:10px}
+header .btn,header .mini{border-radius:22px}
+.chi{font-size:13.5px;color:var(--muto)}
+
+.giorni{padding-top:16px;gap:8px}
+.giorni button{border:0;box-shadow:var(--ombra);border-radius:12px;padding:8px 8px 9px}
+.giorni b{display:block;font-size:24px;font-stretch:75%;line-height:1.15}
+.giorni .scelto{background:var(--blu)}
+.barra{display:grid;grid-template-columns:repeat(10,1fr);gap:2px;height:6px;margin-top:6px}
+.barra i{background:#DCEBD6;border-radius:2px}
+.barra i.piena{background:var(--tinta)}
+.barra i.piena.c-mio{background:var(--verde-scuro)}
+.barra i.bloccata{background:#A9B1A7}
+.giorni .scelto .barra i:not([class]),.giorni .scelto .barra i[class=""]{background:#ffffff33}
+.giorni .scelto .barra i.piena.c-mio{background:var(--verde)}
+
+.riepilogo{background:var(--carta);border-radius:14px;box-shadow:var(--ombra);padding:14px 16px;margin-bottom:12px}
+.riepilogo strong{font-size:22px;font-stretch:85%}
+.riepilogo span:not(.barra){color:var(--muto);margin-left:10px}
+.riepilogo .barra{height:12px;margin-top:10px;gap:3px}
+
+.slot{gap:0;padding:0;overflow:hidden;border:0;border-radius:14px}
+.ora{flex:none;width:76px;text-align:center;font-stretch:75%;line-height:1.1}
+.ora b{display:block;font-size:21px}
+.ora span{font-size:14px;color:var(--muto)}
+.slot.presa{border:0;box-shadow:var(--ombra);align-items:stretch;margin-bottom:10px}
+.slot.presa>.ora{padding-top:14px;background:color-mix(in srgb,var(--tinta) 11%,#fff);border-right:5px solid var(--tinta)}
+.corpo{padding:12px 14px}
+.testa{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.testa strong{font-size:18px}
+.negozio-nome{margin-left:auto;font-size:12.5px;font-weight:600;color:var(--tinta);background:color-mix(in srgb,var(--tinta) 10%,#fff);border-radius:20px;padding:2px 10px}
+.indirizzo{font-size:15.5px;margin-top:2px}
+.dettagli{display:flex;flex-wrap:wrap;gap:6px;list-style:none;padding:0;margin:8px 0 0}
+.dettagli li{font-size:13px;background:var(--bg);border-radius:6px;padding:3px 8px}
+.dettagli .ritiro{background:#E6F1FB;color:#174A7C}
+.dettagli .incasso{background:#FFF0CC;color:#6E4700;font-weight:700}
+.nota{font-size:13.5px;color:var(--muto);margin-top:6px;border-left:3px solid var(--linea);padding-left:8px}
+.ok{font-style:normal;font-size:12px;font-weight:700;background:#DDF0D6;color:var(--verde-scuro);border-radius:4px;padding:1px 6px}
+.azioni{gap:6px;align-items:center}
+.azioni .mini{gap:6px}
+.azioni svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.altre{margin-left:auto;display:flex}
+.testo{background:none;border:0;color:var(--muto);font-size:14px;min-height:40px;padding:6px 10px;border-radius:8px;cursor:pointer}
+.testo:hover{background:var(--bg);color:var(--ink)}
+.testo.pericolo{color:#A32B1F}
+.slot.presa.fatto{opacity:.65}
+
+.slot.libero{background:#FFFFFF99;border:1px solid var(--linea);min-height:52px;margin-bottom:6px}
+.slot.libero>.ora b{color:var(--verde-scuro);font-size:19px}
+.slot .prenota{align-self:stretch;min-height:50px;color:var(--verde-scuro);font-weight:700;border-left:1px dashed #BFD3B8;padding-left:16px}
+.slot .prenota span{font-size:20px;margin-right:4px}
+.slot.libero:hover{background:#EAF6E5;border-color:#9DCB8D}
+.slot.libero .testo{margin-right:6px}
+.slot.blocco{background:repeating-linear-gradient(135deg,#E3E7E1 0 8px,#EBEEE9 8px 16px);min-height:52px;color:var(--muto)}
+.slot.blocco>.ora span{display:none}
+.slot.blocco .mini{margin-right:8px}
+
+aside{border:0;box-shadow:var(--ombra);border-radius:14px}
+.giro li{border-left:0;padding:10px 0;align-items:flex-start}
+.giro b{width:auto;min-width:50px;text-align:center;background:var(--tinta);color:#fff;border-radius:8px;padding:4px 6px}
+.modi{background:var(--bg);border-radius:12px;padding:4px;gap:3px}
+.modi button{border:0;background:transparent}
+
+.tabella{border:0;box-shadow:var(--ombra);border-radius:14px;padding:6px}
+th,td{border:0;border-bottom:1px solid #EDF0EB;padding:3px}
+thead th{font-stretch:85%}
+thead th.oggi{color:var(--verde-scuro);box-shadow:inset 0 -3px var(--verde)}
+td .prenota{background:#F2F8EF;border:0;font-size:20px;font-weight:400}
+td .prenota:hover,td .prenota:focus-visible{background:var(--verde-scuro);color:#fff}
+td.chiusa{background:none}td.chiusa::after{content:'';display:block;height:100%;border-radius:6px;background:repeating-linear-gradient(135deg,#E7EAE5 0 6px,#F1F3EF 6px 12px)}
+.negozio .mia{background:var(--verde-scuro)}
+
+.login{border-top:0;border-radius:20px;box-shadow:0 20px 60px #1f20231f;padding:32px 28px;background:linear-gradient(90deg,var(--verde-scuro),var(--verde)) top/100% 8px no-repeat,var(--carta)}
+dialog{border-radius:18px;box-shadow:0 24px 70px #0006}
+
+@media (max-width:600px){
+  header{padding:8px 12px 12px;gap:8px;justify-content:center;position:static}
+  .marchio{height:36px}
+  .data{font-size:19px;min-width:190px}
+  .azioni-top{justify-content:center}
+  .chi{display:none}
+  .giorni{padding:10px 10px 0;gap:4px}
+  .giorni button{padding:6px 3px}.giorni span{font-size:11px}
+  .barra{gap:1px}
+  main{padding:12px 10px}
+  .ora{width:60px}.ora b{font-size:18px}
+  .corpo{padding:10px}
+  .negozio-nome{margin-left:0}
+  .altre{width:100%;justify-content:flex-end}
+}
+.giorni .barra{display:grid;margin-top:5px}
+@media (max-width:600px){
+  .viste button{min-height:34px}
+  .azioni-top{gap:5px;flex-wrap:nowrap}
+  header .azioni-top .btn,header .azioni-top .mini{font-size:12.5px;padding:6px 9px;min-height:40px;white-space:nowrap}
+}

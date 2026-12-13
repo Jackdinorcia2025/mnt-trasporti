@@ -36,6 +36,9 @@
       async nuove(dopo) {
         return memoria.filter(p => !p.blocco && p.cliente_id !== io.id && p.creata_il > dopo).map(p => ({ ...p }));
       },
+      recupero: () => false,
+      async recupera() { throw new Error('In demo non si inviano email.'); },
+      async nuovaPassword() {},
       async password() { throw new Error('In demo la password non si può cambiare.'); },
       async aggiungi(lista) {
         const prima = memoria.slice();
@@ -57,7 +60,10 @@
   }
 
   function vero() {
+    // il link ricevuto per email riporta qui con "type=recovery" (letto prima che Supabase lo cancelli)
+    let recupero = /type=recovery/.test(location.hash);
     const sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
+    sb.auth.onAuthStateChange(evento => { if (evento === 'PASSWORD_RECOVERY') recupero = true; });
     let io = null;
     const ok = ({ data, error }) => {
       if (error) throw new Error(error.code === '23P01' ? OCCUPATO : error.message);
@@ -86,6 +92,11 @@
         return ok(await sb.from('prenotazioni').select('*').eq('blocco', false).neq('cliente_id', io.id)
           .gt('creata_il', dopo).order('creata_il'));
       },
+      recupero: () => recupero,
+      async recupera(email) {
+        ok(await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }));
+      },
+      async nuovaPassword(nuova) { ok(await sb.auth.updateUser({ password: nuova })); recupero = false; },
       async password(attuale, nuova) {
         const { data } = await sb.auth.getSession();
         const prova = await sb.auth.signInWithPassword({ email: data.session.user.email, password: attuale });

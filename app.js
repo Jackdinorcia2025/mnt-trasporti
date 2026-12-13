@@ -61,37 +61,70 @@ function accesso() {
        ${DB.utenti.map(u => `<button class="btn" data-demo="${u.id}">Entra come ${esc(u.nome)}</button>`).join('')}`
     : `<form id="login"><input name="email" type="email" placeholder="Email" autocomplete="username" required>
        <input name="password" type="password" placeholder="Password" autocomplete="current-password" required>
-       <button class="btn primary">Entra</button></form>`}</div>`;
+       <button class="btn primary">Entra</button></form>
+       <button class="collegamento" data-dimenticata>Password dimenticata?</button>`}</div>`;
 }
 
 const avvisaCliente = p => L.whatsapp(p.telefono,
   `Buongiorno, sono MNT Trasporti. La sua consegna è prevista ${umano(giorno)} tra le ${p.ora} e le ${p.ora + p.durata}. Grazie.`);
 
+const icona = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+const I_CHIAMA = icona('M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2');
+const I_AVVISA = icona('M4 20l1.5-4.5A8 8 0 1 1 8.5 18.500z');
+const I_NAVIGA = icona('M3 11l18-8-8 18-2-8z');
+const I_FATTA = icona('M5 12.500l4.500 4.500L19 7');
+const ora2 = h => String(h).padStart(2, '0') + ':00';
+const orario = p => `<div class="ora"><b>${ora2(p.ora)}</b><span>${ora2(p.ora + p.durata)}</span></div>`;
+
+// le dieci fasce del giorno: colore del negozio, grigio se bloccata, vuota se libera
+function barra(d) {
+  return `<span class="barra" aria-hidden="true">${L.ORE.map(h => {
+    const p = d.voci.find(v => h >= v.ora && h < v.ora + v.durata);
+    const tipo = p ? (p.blocco ? 'bloccata' : 'piena ' + (admin() ? colore(p.cliente_id) : 'c-mio')) : d.occupate.includes(h) ? 'bloccata' : '';
+    return `<i class="${tipo}"></i>`;
+  }).join('')}</span>`;
+}
+
+function riepilogo() {
+  const consegne = dati.voci.filter(p => !p.blocco);
+  const fatte = consegne.filter(p => p.fatto).length;
+  const liberi = L.ORE.filter(h => !dati.occupate.includes(h)).length;
+  const n = consegne.length;
+  return `<div class="riepilogo"><div><strong>${n} ${n === 1 ? 'consegna' : 'consegne'}</strong>${admin() ? '' : ' tue'}
+    <span>${liberi} ${liberi === 1 ? 'orario libero' : 'orari liberi'}${admin() && fatte ? `, ${fatte} ${fatte === 1 ? 'fatta' : 'fatte'}` : ''}</span></div>${barra(dati)}</div>`;
+}
+
 function scheda(p) {
   const chi = clienti.find(c => c.id === p.cliente_id);
   const av = L.avvisi(p);
-  if (p.blocco) return `<div class="slot blocco"><b>${fascia(p.ora, p.durata)}</b><div>Non disponibile</div>
+  if (p.blocco) return `<div class="slot blocco">${orario(p)}<div>Non disponibile</div>
     <button class="mini" data-cancella="${p.id}">Sblocca</button></div>`;
-  return `<div class="slot presa ${admin() ? colore(p.cliente_id) : 'c-mio'} ${p.fatto ? 'fatto' : ''}"><b>${fascia(p.ora, p.durata)}</b>
-    <div class="corpo"><strong>${esc(p.nome)}</strong>${nuova(p.id) ? ' <em class="nuova">Nuova</em>' : ''}<div>${esc(p.indirizzo)} ${esc(p.comune)}</div>
-      <div class="sub">${esc(p.articolo)}${p.ritiro ? ' · ritiro usato' : ''}${p.incasso ? ' · incasso: ' + esc(p.incasso) : ''}</div>
-      ${p.preferenza ? `<div class="sub">Orario richiesto: ${esc(p.preferenza)}</div>` : ''}
-      ${p.note ? `<div class="sub">${esc(p.note)}</div>` : ''}
+  const dettagli = [p.articolo && ['', p.articolo], p.ritiro && ['ritiro', 'Ritiro usato'],
+    p.incasso && !/^no$/i.test(p.incasso) && ['incasso', 'Incasso: ' + p.incasso],
+    p.preferenza && ['', 'Richiesto: ' + p.preferenza]].filter(Boolean);
+  return `<div class="slot presa ${admin() ? colore(p.cliente_id) : 'c-mio'} ${p.fatto ? 'fatto' : ''}">${orario(p)}
+    <div class="corpo">
+      <div class="testa"><strong>${esc(p.nome)}</strong>${nuova(p.id) ? ' <em class="nuova">Nuova</em>' : ''}${p.fatto ? ' <em class="ok">Consegnata</em>' : ''}
+        ${admin() && chi ? `<span class="negozio-nome">${esc(chi.nome)}</span>` : ''}</div>
+      <div class="indirizzo">${esc(p.indirizzo)}, ${esc(p.comune)}</div>
+      ${dettagli.length ? `<ul class="dettagli">${dettagli.map(([c, t]) => `<li class="${c}">${esc(t)}</li>`).join('')}</ul>` : ''}
+      ${p.note ? `<div class="nota">${esc(p.note)}</div>` : ''}
       ${av.length ? `<div class="warn">⚠ ${esc(av.join(', '))}</div>` : ''}
-      ${admin() && chi ? `<div class="sub">Prenotata da ${esc(chi.nome)}</div>` : ''}
       <div class="azioni">
-        ${p.telefono ? `<a class="mini" href="tel:${esc(p.telefono.replace(/[^\d+]/g, ''))}">Chiama</a>` : ''}
-        ${admin() && avvisaCliente(p) ? `<a class="mini wa" target="_blank" rel="noopener" href="${esc(avvisaCliente(p))}">Avvisa</a>` : ''}
-        ${admin() ? `<a class="mini amber" target="_blank" rel="noopener" href="${esc(L.tratte([p])[0].url)}">Naviga</a>
-          <button class="mini" data-fatto="${p.id}">${p.fatto ? 'Riapri' : 'Fatta'}</button>
-          <button class="mini" data-modifica="${p.id}">Modifica</button>` : ''}
-        ${admin() || giorno > oggi() ? `<button class="mini" data-cancella="${p.id}">Annulla</button>` : ''}
+        ${admin() ? `<a class="mini amber" target="_blank" rel="noopener" href="${esc(L.tratte([p])[0].url)}">${I_NAVIGA}Naviga</a>` : ''}
+        ${p.telefono ? `<a class="mini" href="tel:${esc(p.telefono.replace(/[^\d+]/g, ''))}">${I_CHIAMA}Chiama</a>` : ''}
+        ${admin() && avvisaCliente(p) ? `<a class="mini wa" target="_blank" rel="noopener" href="${esc(avvisaCliente(p))}">${I_AVVISA}Avvisa</a>` : ''}
+        ${admin() ? `<button class="mini" data-fatto="${p.id}">${I_FATTA}${p.fatto ? 'Riapri' : 'Fatta'}</button>` : ''}
+        <span class="altre">
+          ${admin() ? `<button class="testo" data-modifica="${p.id}">Modifica</button>` : ''}
+          ${admin() || giorno > oggi() ? `<button class="testo pericolo" data-cancella="${p.id}">Annulla</button>` : ''}
+        </span>
       </div></div></div>`;
 }
 
-const libero = (h, g = giorno) => `<div class="slot libero"><b>${fascia(h)}</b>
-  <button class="prenota" data-prenota="${h}" data-g="${g}">Prenota</button>
-  ${admin() ? `<button class="mini" data-blocca="${h}">Blocca</button>` : ''}</div>`;
+const libero = (h, g = giorno) => `<div class="slot libero"><div class="ora"><b>${ora2(h)}</b></div>
+  <button class="prenota" data-prenota="${h}" data-g="${g}"><span aria-hidden="true">+</span> Prenota</button>
+  ${admin() ? `<button class="testo" data-blocca="${h}">Blocca</button>` : ''}</div>`;
 
 function blocchiGiornata(occ, voci) {
   const libere = L.ORE.some(h => !occ.has(h)), blocchi = voci.some(v => v.blocco);
@@ -102,13 +135,13 @@ function blocchiGiornata(occ, voci) {
 function giornata() {
   const occ = new Set(dati.occupate);
   const voci = [...dati.voci].sort((a, b) => a.ora - b.ora);
-  if (admin()) return blocchiGiornata(occ, voci) + L.ORE.map(h => {
+  if (admin()) return riepilogo() + blocchiGiornata(occ, voci) + L.ORE.map(h => {
     const p = voci.find(v => v.ora === h);
     return p ? scheda(p) : occ.has(h) ? '' : libero(h);
   }).join('');
   // il cliente vede solo le ore libere, più le proprie prenotazioni
   const liberi = giorno > oggi() ? L.ORE.filter(h => !occ.has(h)) : [];
-  return `<h2>Orari liberi</h2>${liberi.map(h => libero(h)).join('') || '<p class="vuoto">Nessun orario prenotabile. Scegli un altro giorno.</p>'}
+  return `${riepilogo()}<h2>Orari liberi</h2>${liberi.map(h => libero(h)).join('') || '<p class="vuoto">Nessun orario prenotabile. Scegli un altro giorno.</p>'}
     ${voci.length ? '<h2>Le tue consegne</h2>' + voci.map(scheda).join('') : ''}`;
 }
 
@@ -123,7 +156,7 @@ function settimana() {
       if (mia) return `<td><button class="mia ${admin() ? colore(mia.cliente_id) : 'c-mio'} ${mia.blocco ? 'bloccata' : ''} ${mia.fatto ? 'fatto' : ''} ${nuova(mia.id) ? 'da-vedere' : ''}" data-apri="${mia.id}" data-g="${g}">
         <strong>${nuova(mia.id) ? '● ' : ''}${esc(mia.blocco ? 'Bloccato' : mia.nome)}</strong><span>${esc(mia.indirizzo)}</span></button></td>`;
       if ((!admin() && g <= oggi()) || sett[g].occupate.includes(h)) return '<td class="chiusa"></td>';
-      return `<td><button class="prenota" data-prenota="${h}" data-g="${g}" aria-label="Prenota ${esc(umano(g))}, ${fascia(h)}">Libero</button></td>`;
+      return `<td><button class="prenota" data-prenota="${h}" data-g="${g}" aria-label="Prenota ${esc(umano(g))}, ${fascia(h)}">+</button></td>`;
     }).join('')}</tr>`).join('')}</tbody></table></div>
     ${admin() ? legenda() + '<p class="vuoto">Tocca un giorno per aprirlo, oppure un orario.</p>'
       : '<p class="vuoto">Clicca un orario libero per prenotare. Puoi anche trascinare qui il tuo file Excel.</p>'}`;
@@ -191,7 +224,7 @@ function strisciaGiorni() {
   return `<div class="giorni">${Object.keys(sett).map(g => {
     const n = sett[g].voci.filter(p => !p.blocco).length;
     return `<button data-vai="${g}" class="${g === giorno ? 'scelto' : ''}" ${g === giorno ? 'aria-current="date"' : ''}>
-      <span>${esc(breve(g))}</span><b>${n || '–'}</b></button>`;
+      <span>${esc(breve(g))}</span><b>${n || '–'}</b>${barra(sett[g])}</button>`;
   }).join('')}</div>`;
 }
 
@@ -329,6 +362,23 @@ function giro() {
   apri(`<div><h2>Giro di ${esc(umano(giorno))}</h2>${listaGiro()}<button class="btn" data-chiudi>Chiudi</button></div>`);
 }
 
+/* ---------- password dimenticata ---------- */
+const logo = '<h1><img src="logo.png" alt="MNT Trasporti" width="220"></h1>';
+function moduloRecupero() {
+  $('#app').innerHTML = `<div class="login">${logo}
+    <form id="recupero"><p>Scrivi la tua email: riceverai un link per scegliere una nuova password.</p>
+    <input name="email" type="email" placeholder="Email" autocomplete="username" required>
+    <button class="btn primary">Invia il link</button></form>
+    <button class="collegamento" data-accesso>Torna all'accesso</button></div>`;
+}
+function moduloNuovaPassword() {
+  const campo = (n, t) => `<input type="password" name="${n}" placeholder="${t}" autocomplete="new-password" minlength="8" required>`;
+  $('#app').innerHTML = `<div class="login">${logo}
+    <form id="scegli"><p>Scegli la nuova password (almeno 8 caratteri).</p>
+    ${campo('nuova', 'Nuova password')}${campo('ripeti', 'Ripeti la password')}
+    <button class="btn primary">Salva la password</button></form></div>`;
+}
+
 /* ---------- eventi ---------- */
 async function entrato(u) {
   io = u;
@@ -338,13 +388,15 @@ async function entrato(u) {
 }
 
 document.addEventListener('click', async e => {
-  const el = e.target.closest('[data-demo],[data-esci],[data-giorno],[data-prenota],[data-blocca],[data-cancella],[data-fatto],[data-modifica],[data-giro],[data-chiudi],[data-vai],[data-apri],[data-vista],[data-password],[data-nuove],[data-nuova],[data-viste],[data-blocca-giorno],[data-sblocca-giorno],[data-modo],[data-via]');
+  const el = e.target.closest('[data-demo],[data-esci],[data-giorno],[data-prenota],[data-blocca],[data-cancella],[data-fatto],[data-modifica],[data-giro],[data-chiudi],[data-vai],[data-apri],[data-vista],[data-password],[data-nuove],[data-nuova],[data-viste],[data-blocca-giorno],[data-sblocca-giorno],[data-modo],[data-via],[data-dimenticata],[data-accesso]');
   if (!el) return;
   const d = el.dataset;
   const voce = id => dati.voci.find(p => p.id === id);
   if ('demo' in d) return entrato(await DB.entra(d.demo));
   if ('esci' in d) { await DB.esci(); return entrato(null); }
   if ('chiudi' in d) return chiudi();
+  if ('dimenticata' in d) return moduloRecupero();
+  if ('accesso' in d) return accesso();
   if ('via' in d) {
     const f = el.closest('form');
     f.via.value = d.via; scelta = { lat: Number(d.lat), lon: Number(d.lon) };
@@ -405,6 +457,21 @@ document.addEventListener('submit', async e => {
   e.preventDefault();
   const f = e.target, v = Object.fromEntries(new FormData(f));
   if (f.id === 'login') return prova(async () => entrato(await DB.entra(v.email, v.password)));
+  if (f.id === 'recupero') {
+    if (await prova(() => DB.recupera(v.email.trim()))) {
+      accesso(); avviso('Se l\'email è registrata, tra poco arriva il link. Controlla anche lo spam.');
+    }
+    return;
+  }
+  if (f.id === 'scegli') {
+    if (v.nuova !== v.ripeti) return avviso('Le due password non coincidono.');
+    return prova(async () => {
+      await DB.nuovaPassword(v.nuova);
+      history.replaceState(null, '', location.pathname);
+      avviso('Password cambiata');
+      await entrato(await DB.sessione());
+    });
+  }
   if (f.id === 'password') {
     if (v.nuova !== v.ripeti) return avviso('Le due nuove password non coincidono.');
     if (await prova(() => DB.password(v.attuale, v.nuova))) { chiudi(); avviso('Password cambiata'); }
@@ -435,9 +502,16 @@ document.addEventListener('drop', e => {
 pc.addEventListener('change', () => { if (io) disegna(); });
 
 // aggiorna gli slot quando si torna sull'app
-document.addEventListener('visibilitychange', () => { if (!document.hidden && io && !$('#foglio').open) carica(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && io && !$('#foglio').open && !DB.recupero()) carica(); });
 
 // controlla le nuove prenotazioni ogni 30 secondi, con l'app in primo piano
-setInterval(() => { if (io && !document.hidden && !$('#foglio').open) carica(true); }, 30000);
+setInterval(() => { if (io && !document.hidden && !$('#foglio').open && !DB.recupero()) carica(true); }, 30000);
 
-prova(async () => entrato(await DB.sessione())).then(ok => { if (!ok) accesso(); });
+// un link scaduto o già usato torna indietro con un errore nell'indirizzo
+const linkScaduto = /error_code=|error=/.test(location.hash);
+prova(async () => {
+  const u = await DB.sessione();
+  if (DB.recupero()) return moduloNuovaPassword();
+  await entrato(u);
+  if (linkScaduto) avviso('Il link è scaduto o già usato: richiedine uno nuovo.');
+}).then(ok => { if (!ok) accesso(); });

@@ -42,3 +42,10 @@ I dati sono finti e restano solo sul tuo dispositivo.
 - "Avvisa" apre WhatsApp con il messaggio pronto: l'invio resta manuale.
 - Si conservano nomi, indirizzi e telefoni di privati: conviene cancellare periodicamente i vecchi dati
   e verificare con il cliente gli obblighi privacy (GDPR).
+
+## Email per "Password dimenticata"
+Senza un server SMTP proprio, Supabase spedisce solo ai membri del team del progetto.
+1. Authentication > Emails > SMTP Settings: attiva Custom SMTP. Con Gmail: host smtp.gmail.com,
+   porta 465, utente = indirizzo Gmail, password = "password per le app" (serve la verifica in due passaggi).
+2. Authentication > URL Configuration: Site URL e Redirect URLs =
+   https://jackdinorcia2025.github.io/mnt-trasporti/
