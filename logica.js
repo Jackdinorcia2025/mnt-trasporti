@@ -1,0 +1,104 @@
+// Funzioni pure: orari, lettura Excel, assegnazione slot. Usate dall'app e dai test.
+(function (root) {
+  const ORE = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
+
+  // "9 10,30" -> [9, 10.5]  "ENTRO LE 12" -> [8, 12]  "DOPO LE 17" -> [17, 18]
+  function finestra(testo) {
+    const t = String(testo || '').toUpperCase();
+    const n = (t.match(/\d{1,2}([.,:]\d{2})?/g) || []).map(x => {
+      const [h, m] = x.split(/[.,:]/);
+      return Number(h) + (m ? Number(m) / 60 : 0);
+    });
+    let a = 8, b = 18;
+    if (/ENTRO|PRIMA/.test(t) && n.length) b = n[0];
+    else if (/DOPO|DALLE/.test(t) && n.length === 1) a = n[0];
+    else if (n.length >= 2) { a = n[0]; b = n[1]; }
+    else if (n.length === 1) { a = n[0]; b = n[0] + 1; }
+    return [a, b];
+  }
+
+  // Ore di inizio possibili dentro la finestra richiesta.
+  function oreCompatibili(testo) {
+    const [a, b] = finestra(testo);
+    return ORE.filter(h => h >= Math.floor(a) && h < b);
+  }
+
+  // Assegna un'ora a ogni riga, partendo da quelle con la finestra più stretta.
+  function assegna(righe, occupate) {
+    const prese = new Set(occupate);
+    const out = righe.map(r => ({ ...r, ora: null }));
+    out.map((r, i) => ({ i, ore: oreCompatibili(r.preferenza) }))
+      .sort((x, y) => x.ore.length - y.ore.length || x.ore[0] - y.ore[0] || x.i - y.i)
+      .forEach(({ i, ore }) => {
+        const h = ore.find(h => !prese.has(h));
+        if (h !== undefined) { out[i].ora = h; prese.add(h); }
+      });
+    return out;
+  }
+
+  function avvisi(r) {
+    const a = [];
+    if (!/\d/.test(r.indirizzo || '')) a.push('manca il numero civico');
+    const tel = String(r.telefono || '').replace(/^\+39/, '').replace(/\D/g, '');
+    if (tel && tel[0] === '3' && tel.length !== 10) a.push('cellulare di ' + tel.length + ' cifre');
+    return a;
+  }
+
+  const pulisci = v => (v === undefined || v === null) ? '' : String(v).trim();
+
+  // righe = matrice di celle (SheetJS con header:1, raw:true)
+  function leggiFoglio(righe) {
+    const norm = v => pulisci(v).toUpperCase();
+    const iTesta = righe.findIndex(r => r && r.some(c => norm(c) === 'CLIENTE') && r.some(c => norm(c) === 'INDIRIZZO'));
+    if (iTesta < 0) throw new Error('Non trovo la riga con le colonne CLIENTE e INDIRIZZO.');
+    const testa = Array.from(righe[iTesta], norm);
+    const col = nome => testa.findIndex(t => t.startsWith(nome));
+    const c = {
+      orario: col('ORARIO'), nome: col('CLIENTE'), indirizzo: col('INDIRIZZO'), comune: col('CAP'),
+      telefono: col('TELEFONO'), articolo: col('ARTICOLO'), ritiro: col('RITIRO'),
+      incasso: col('INCASSO'), note: col('NOTE')
+    };
+    // la data è una cella sopra l'intestazione (numero seriale di Excel o gg/mm/aaaa)
+    let giorno = null;
+    for (const r of righe.slice(0, iTesta)) for (const v of (r || [])) {
+      if (typeof v === 'number' && v > 40000 && v < 60000) {
+        giorno = new Date(Math.round((v - 25569) * 86400000)).toISOString().slice(0, 10);
+      } else {
+        const m = pulisci(v).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+        if (m) giorno = `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+      }
+    }
+    const voci = righe.slice(iTesta + 1).map(r => {
+      const g = k => c[k] < 0 ? '' : pulisci((r || [])[c[k]]);
+      return {
+        nome: g('nome'), indirizzo: g('indirizzo'), comune: g('comune'), telefono: g('telefono'),
+        articolo: g('articolo'), ritiro: /^S/i.test(g('ritiro')), incasso: g('incasso'),
+        note: g('note'), preferenza: g('orario')
+      };
+    }).filter(v => v.nome && v.indirizzo);
+    return { giorno, voci };
+  }
+
+  function testoMappa(r) {
+    const comune = /^BO$/i.test(r.comune) ? 'Bologna' : r.comune;
+    return [r.indirizzo, comune, 'Italia'].filter(Boolean).join(', ');
+  }
+
+  // Google Maps: al massimo 9 tappe intermedie + destinazione per collegamento.
+  function tratte(tappe) {
+    const out = [];
+    let origine = null;
+    for (let i = 0; i < tappe.length; i += 10) {
+      const g = tappe.slice(i, i + 10);
+      const p = new URLSearchParams({ api: '1', travelmode: 'driving', destination: testoMappa(g[g.length - 1]) });
+      if (origine) p.set('origin', testoMappa(origine));
+      if (g.length > 1) p.set('waypoints', g.slice(0, -1).map(testoMappa).join('|'));
+      out.push({ url: 'https://www.google.com/maps/dir/?' + p, da: i + 1, a: i + g.length });
+      origine = g[g.length - 1];
+    }
+    return out;
+  }
+
+  const api = { ORE, finestra, oreCompatibili, assegna, avvisi, leggiFoglio, testoMappa, tratte };
+  if (typeof module !== 'undefined') module.exports = api; else root.L = api;
+})(this);

@@ -1,0 +1,39 @@
+# Consegne: app di prenotazione slot
+
+## Provarla subito (demo)
+Apri `index.html` nel browser (serve internet). Entri come titolare o come negozio.
+I dati sono finti e restano solo sul tuo dispositivo.
+
+## Metterla in funzione
+1. Crea un progetto su supabase.com, scegliendo una regione europea.
+2. SQL Editor: incolla tutto `schema.sql` ed esegui (una volta sola).
+3. Authentication: **disattiva la registrazione libera** (Allow new users to sign up).
+4. Authentication > Users > Add user: crea un utente per il titolare e uno per ogni negozio.
+5. SQL Editor: abilita ciascun utente, cambiando email, nome e ruolo:
+
+       insert into public.profili (id, nome, ruolo)
+       select id, 'Nome del titolare', 'admin' from auth.users where email = 'titolare@esempio.it';
+
+       insert into public.profili (id, nome, ruolo)
+       select id, 'Nome del negozio', 'cliente' from auth.users where email = 'negozio@esempio.it';
+
+6. In `config.js` incolla URL del progetto e chiave anon/publishable. Mai la chiave service_role.
+7. Pubblica la cartella in un **nuovo** repository (non in giro-pagani) e attiva GitHub Pages.
+
+## Dispositivi
+- **Negozi, da PC:** vedono la settimana intera e possono trascinare il file Excel nella pagina.
+- **Titolare, da tablet Android:** aprire l'indirizzo in Chrome, menu ⋮, "Aggiungi a schermata Home" (o "Installa app").
+  In orizzontale il giro del giorno resta a fianco degli orari. Serve la connessione a internet.
+
+## Regole
+- Slot di un'ora dalle 8 alle 18. I negozi possono prenotare 1 o 2 ore.
+- I negozi prenotano e annullano solo da domani in poi, e vedono solo le proprie prenotazioni.
+- Il titolare vede tutto, blocca ore, modifica, segna le consegne fatte e apre il giro.
+- Excel: stesse colonne del file di esempio (ORARIO, CLIENTE, INDIRIZZO...). Si importa dopo un'anteprima.
+
+## Limiti di questa versione
+- Il giro segue l'orario prenotato; non calcola distanze o tempi di percorrenza.
+- Il calendario si aggiorna quando si cambia giorno o si riapre l'app, non in tempo reale.
+- Nessuna notifica al titolare quando arriva una prenotazione.
+- Si conservano nomi, indirizzi e telefoni di privati: conviene cancellare periodicamente i vecchi dati
+  e verificare con il cliente gli obblighi privacy (GDPR).
