@@ -318,6 +318,9 @@ function quandoDati(quando, durata, prima) {
 const ARTICOLI = ['FORNO', 'FRIGORIFERO', 'LAVASTOVIGLIE', 'LAVATRICE', 'TV'];
 const conIncasso = t => !!t && !/^\s*(no|0)?\s*$/i.test(t);
 
+// riconosce il comune anche se scritto in maiuscolo o come "BO"
+const comuneNoto = t => /^bo$/i.test(t) ? 'Bologna' : I.COMUNI.find(c => c.toLowerCase() === String(t || '').trim().toLowerCase()) || t;
+
 // separa "Via Roma 12/A" in via e numero civico
 function separa(indirizzo) {
   const m = String(indirizzo || '').match(/^(.*?)[\s,]+(\d+\s*(?:[\/-]?\s*[A-Za-z0-9]{1,3})?|snc)$/i);
@@ -325,7 +328,7 @@ function separa(indirizzo) {
 }
 
 function modulo(ora, p) {
-  const v = p || { nome: '', indirizzo: '', comune: 'Bologna', telefono: '', articolo: '', incasso: '', note: '', durata: 1, ora };
+  const v = p || { nome: '', indirizzo: '', comune: '', telefono: '', articolo: '', incasso: '', note: '', durata: 1, ora };
   const ind = separa(v.indirizzo);
   const campo = (n, t, extra = '') => `<label>${t}<input name="${n}" value="${esc(v[n])}" ${extra}></label>`;
   const durate = admin() ? [1, 2, 3, 4] : [1, 2];
@@ -341,8 +344,9 @@ function modulo(ora, p) {
     </select></label>
     <label class="solo-preciso" ${L.FASCE[scelto] ? 'hidden' : ''}>Durata<select name="durata">${durate.map(d => `<option value="${d}" ${d === v.durata ? 'selected' : ''}>${d} ${d > 1 ? 'ore' : 'ora'}</option>`).join('')}</select></label>
     ${campo('nome', 'Nome del destinatario', 'required maxlength="120"')}
-    <label>Comune<input name="comune" list="comuni" value="${esc(/^bo$/i.test(v.comune) ? 'Bologna' : v.comune)}" required maxlength="80" autocomplete="off"></label>
-    <datalist id="comuni">${I.COMUNI.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
+    <label>Comune<select name="comune" required><option value="">Scegli…</option>
+      ${[...(comuneNoto(v.comune) && !I.COMUNI.includes(comuneNoto(v.comune)) ? [v.comune] : []), ...I.COMUNI].map(c => `<option value="${esc(c)}" ${c === comuneNoto(v.comune) ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+    </select></label>
     <div class="riga-via">
       <label>Via<input name="via" value="${esc(ind.via)}" required maxlength="180" autocomplete="off" placeholder="Scrivi e scegli"></label>
       <label>Civico<input name="civico" value="${esc(ind.civico)}" required maxlength="12" autocomplete="off"></label>
