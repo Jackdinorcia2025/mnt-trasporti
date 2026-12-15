@@ -241,3 +241,38 @@ dialog{border-radius:18px;box-shadow:0 24px 70px #0006}
 .dettagli .fascia{background:#FFF0BF;color:#5C4400}
 .fasce .btn{background:#FFF0BF;border-color:#E0AE12;color:#5C4400}
 .barra .a-fascia{background:#FFC928!important}
+/* settimana: oggi in evidenza, per i negozi solo libero/occupato */
+thead th.oggi{background:var(--verde-scuro);color:#fff;border-radius:8px 8px 0 0;box-shadow:none}
+thead th.oggi .apri-giorno{color:#fff}
+thead th small{display:block;font-size:11px;font-weight:600}
+td.col-oggi{background:#E3F1DC;border-left:2px solid var(--verde-scuro);border-right:2px solid var(--verde-scuro)}
+tbody tr:last-child td.col-oggi{border-bottom:2px solid var(--verde-scuro)}
+td .stato{display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:6px;font-size:12.5px;font-weight:600}
+td .stato.occupato{background:#D5D9D3;color:#465043}
+td .stato.libera{color:#6B7568;border:1px dashed #B9C4B4}
+@media (max-width:600px){
+  .negozio table{table-layout:fixed;width:100%;min-width:0}
+  .negozio thead th{font-size:11.5px;padding:2px 0}
+  .negozio thead th:first-child{width:40px}
+  .negozio tbody th{font-size:13px;padding:0}
+  .negozio td{padding:2px}
+  .negozio td .stato>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .negozio td .mia{padding:2px 3px;font-size:10px;min-width:0;width:100%;overflow:hidden}
+  .negozio td .mia span{display:none}
+  .negozio td .prenota{min-width:0;width:100%}
+}
+.chiave-occupato::before{background:#D5D9D3}
+.chiave-occupato+.chiave-fascia{margin-top:-6px}
+@media (max-width:600px){.negozio tbody th{font-size:12px;white-space:nowrap}.negozio thead th:first-child{width:44px}}
+/* settimana: intestazioni a due righe, giorni passati in tono smorzato */
+thead th{height:auto;padding:8px 4px 6px;line-height:1.1}
+thead th .gs{display:block;font-size:12.5px;font-weight:600;text-transform:capitalize;color:var(--muto);letter-spacing:.02em}
+thead th .gn{display:block;font-size:22px;font-weight:700;margin-top:2px}
+thead th.oggi .gs{color:#DDF0D6}
+thead th .apri-giorno{display:block;width:100%;background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer}
+thead th .apri-giorno:hover .gn{text-decoration:underline}
+td.passato:empty::after{content:'';display:block;height:44px;border-radius:6px;background:#F1F3EF}
+td.passato .stato.occupato{opacity:.55}
+@media (max-width:600px){thead th .gn{font-size:17px}thead th .gs{font-size:11px}}
+thead th .apri-giorno,thead th .apri-giorno *{text-decoration:none}
+thead th .apri-giorno:hover .gn{text-decoration:underline}

@@ -51,6 +51,10 @@ Senza un server SMTP proprio, Supabase spedisce solo ai membri del team del prog
    https://jackdinorcia2025.github.io/mnt-trasporti/
 
 ## Fasce orarie
-Eseguire **aggiornamento-fasce.sql** in SQL Editor, una volta, prima di caricare questa versione.
+Eseguire in SQL Editor **aggiornamento-fasce.sql** (una volta) e poi **aggiornamento-slot.sql**, prima di caricare questa versione.
+- L'ora tenuta da una consegna a fascia è occupata per tutti.
 - Mattina 8–13, pomeriggio 13–18, giornata 8–18: occupano comunque uno dei 10 posti (1 ora).
 - L'ora resta provvisoria finché il titolare non preme "Conferma orari" nel giro (modo vicino o lontano).
+
+## Calendario
+Domenica chiusa; sabato 6 slot (9-15); lunedì-venerdì 8-18. Eseguire **aggiornamento-sabato.sql** in SQL Editor (dopo gli altri due).

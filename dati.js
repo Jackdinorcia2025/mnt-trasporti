@@ -20,8 +20,15 @@
       const tutte = memoria.filter(p => p.giorno === g);
       if (!L.riordina(tutte)) throw new Error(OCCUPATO);
       const prese = tutte.flatMap(ore);
-      if (tutte.some(p => p.ora + p.durata > 18)) throw new Error('La consegna finirebbe dopo le 18.');
+      const aperte = L.ore(g);
+      if (tutte.some(p => !ore(p).every(h => aperte.includes(h)))) throw new Error('Questo orario non è disponibile.');
       if (new Set(prese).size !== prese.length) throw new Error(OCCUPATO);
+    };
+    // un orario preciso non può prendere l'ora tenuta da una consegna a fascia
+    const controlla = (p, id) => {
+      if (p.fascia) return;
+      const nuove = ore({ durata: 1, ...p });
+      if (memoria.some(x => x.id !== id && x.giorno === p.giorno && L.mobile(x) && ore(x).some(h => nuove.includes(h)))) throw new Error(OCCUPATO);
     };
     const tutto = (fai, giorni) => {
       const prima = JSON.stringify(memoria);
@@ -57,11 +64,13 @@
       async nuovaPassword() {},
       async password() { throw new Error('In demo la password non si può cambiare.'); },
       async aggiungi(lista) {
-        tutto(() => lista.forEach(p => memoria.push({ durata: 1, fatto: false, blocco: false, fascia: '', confermata: false, ...p, id: crypto.randomUUID(), creata_il: new Date().toISOString() })),
+        lista = lista.slice().sort((a, b) => !!a.fascia - !!b.fascia);
+        tutto(() => lista.forEach(p => controlla(p)) || lista.forEach(p => memoria.push({ durata: 1, fatto: false, blocco: false, fascia: '', confermata: false, ...p, id: crypto.randomUUID(), creata_il: new Date().toISOString() })),
           () => [...new Set(lista.map(p => p.giorno))]);
       },
       async modifica(id, campi) {
-        const p = memoria.find(x => x.id === id);
+        const p = memoria.find(x => x.id === id), dopo = { ...p, ...campi };
+        if (dopo.ora !== p.ora || dopo.durata !== p.durata || dopo.giorno !== p.giorno || (!dopo.fascia && p.fascia && !p.confermata)) controlla(dopo, id);
         tutto(() => Object.assign(p, campi), () => [p.giorno]);
       },
       async cancella(id) { memoria = memoria.filter(p => p.id !== id); salva(); }
@@ -114,7 +123,7 @@
         ok(await sb.auth.updateUser({ password: nuova, current_password: attuale }));
       },
       async conferma(orari) { ok(await sb.rpc('conferma_orari', { orari })); },
-      async aggiungi(lista) { ok(await sb.from('prenotazioni').insert(lista)); },
+      async aggiungi(lista) { lista = lista.slice().sort((a, b) => !!a.fascia - !!b.fascia); ok(await sb.from('prenotazioni').insert(lista)); },
       async modifica(id, campi) { ok(await sb.from('prenotazioni').update(campi).eq('id', id)); },
       async cancella(id) {
         const tolte = ok(await sb.from('prenotazioni').delete().eq('id', id).select());

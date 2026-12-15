@@ -2,6 +2,10 @@
 (function (root) {
   const ORE = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
 
+  // calendario: lun-ven 8-18, sabato 9-15 (6 slot), domenica chiusa
+  const dow = g => new Date(g + 'T12:00:00Z').getUTCDay();
+  const ore = g => !g ? ORE : dow(g) === 0 ? [] : dow(g) === 6 ? ORE.filter(h => h >= 9 && h < 15) : ORE;
+
   // "9 10,30" -> [9, 10.5]  "ENTRO LE 12" -> [8, 12]  "DOPO LE 17" -> [17, 18]
   function finestra(testo) {
     const t = String(testo || '').toUpperCase();
@@ -18,16 +22,16 @@
   }
 
   // Ore di inizio possibili dentro la finestra richiesta.
-  function oreCompatibili(testo) {
+  function oreCompatibili(testo, g) {
     const [a, b] = finestra(testo);
-    return ORE.filter(h => h >= Math.floor(a) && h < b);
+    return ore(g).filter(h => h >= Math.floor(a) && h < b);
   }
 
   // Assegna un'ora a ogni riga, partendo da quelle con la finestra più stretta.
-  function assegna(righe, occupate) {
+  function assegna(righe, occupate, g) {
     const prese = new Set(occupate);
     const out = righe.map(r => ({ ...r, ora: null }));
-    out.map((r, i) => ({ i, ore: oreCompatibili(r.preferenza) }))
+    out.map((r, i) => ({ i, ore: oreCompatibili(r.preferenza, g) }))
       .sort((x, y) => x.ore.length - y.ore.length || x.ore[0] - y.ore[0] || x.i - y.i)
       .forEach(({ i, ore }) => {
         const h = ore.find(h => !prese.has(h));
@@ -107,15 +111,20 @@
   }
 
   // fasce larghe: [prima ora, limite]
-  const FASCE = { mattina: [8, 13], pomeriggio: [13, 18], giornata: [8, 18] };
+  const FASCE = { mattina: 1, pomeriggio: 1, giornata: 1 };
+  // [prima ora, limite] di ogni fascia nel giorno g
+  function limiti(g) {
+    const o = ore(g), a = o[0] ?? 8, b = (o[o.length - 1] ?? 17) + 1;
+    return { mattina: [a, 13], pomeriggio: [13, b], giornata: [a, b] };
+  }
   const NOMI = { mattina: 'In mattinata', pomeriggio: 'Nel pomeriggio', giornata: 'In giornata' };
   const mobile = p => !!p.fascia && !p.confermata && !p.fatto;
   const oreDi = p => Array.from({ length: p.durata || 1 }, (_, i) => p.ora + i);
-  const inFascia = (h, f) => h >= FASCE[f][0] && h < FASCE[f][1];
+  const inFascia = (h, f, g) => { const l = limiti(g)[f]; return h >= l[0] && h < l[1]; };
 
   // tutte le consegne a fascia trovano ancora un'ora? (fisse = ore non spostabili, mobili = elenco di fasce)
-  function ciSta(fisse, mobili) {
-    const libere = ORE.filter(h => !fisse.includes(h));
+  function ciSta(fisse, mobili, g) {
+    const libere = ore(g).filter(h => !fisse.includes(h));
     const n = f => mobili.filter(x => x === f).length;
     return mobili.length <= libere.length
       && n('mattina') <= libere.filter(h => h < 13).length
@@ -127,7 +136,7 @@
     const prese = new Set(voci.filter(p => !mobile(p)).flatMap(oreDi));
     const ordine = voci.filter(mobile).sort((a, b) => (a.fascia === 'giornata') - (b.fascia === 'giornata'));
     return ordine.every(p => {
-      const h = ORE.filter(h => inFascia(h, p.fascia) && !prese.has(h)).pop();
+      const h = ore(p.giorno).filter(h => inFascia(h, p.fascia, p.giorno) && !prese.has(h)).pop();
       if (h === undefined) return false;
       prese.add(h); p.ora = h; return true;
     });
@@ -142,6 +151,6 @@
     return 'giornata';
   }
 
-  const api = { FASCE, NOMI, mobile, inFascia, ciSta, riordina, fasciaDaTesto, whatsapp, ORE, finestra, oreCompatibili, assegna, avvisi, leggiFoglio, testoMappa, tratte };
+  const api = { ore, limiti, FASCE, NOMI, mobile, inFascia, ciSta, riordina, fasciaDaTesto, whatsapp, ORE, finestra, oreCompatibili, assegna, avvisi, leggiFoglio, testoMappa, tratte };
   if (typeof module !== 'undefined') module.exports = api; else root.L = api;
 })(this);
