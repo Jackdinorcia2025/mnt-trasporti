@@ -1,8 +1,8 @@
 // Funzioni pure: orari, lettura Excel, assegnazione slot. Usate dall'app e dai test.
 (function (root) {
-  const ORE = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
+  const ORE = [9, 10, 11, 12, 13, 14, 15, 16, 17, 18];
 
-  // calendario: lun-ven 8-18, sabato 9-15 (6 slot), domenica chiusa
+  // calendario: lun-ven 9-19, sabato 9-15 (6 slot), domenica chiusa
   const dow = g => new Date(g + 'T12:00:00Z').getUTCDay();
   const ore = g => !g ? ORE : dow(g) === 0 ? [] : dow(g) === 6 ? ORE.filter(h => h >= 9 && h < 15) : ORE;
 
@@ -13,7 +13,7 @@
       const [h, m] = x.split(/[.,:]/);
       return Number(h) + (m ? Number(m) / 60 : 0);
     });
-    let a = 8, b = 18;
+    let a = 9, b = 19;
     if (/ENTRO|PRIMA/.test(t) && n.length) b = n[0];
     else if (/DOPO|DALLE/.test(t) && n.length === 1) a = n[0];
     else if (n.length >= 2) { a = n[0]; b = n[1]; }
@@ -114,7 +114,7 @@
   const FASCE = { mattina: 1, pomeriggio: 1, giornata: 1 };
   // [prima ora, limite] di ogni fascia nel giorno g
   function limiti(g) {
-    const o = ore(g), a = o[0] ?? 8, b = (o[o.length - 1] ?? 17) + 1;
+    const o = ore(g), a = o[0] ?? 9, b = (o[o.length - 1] ?? 18) + 1;
     return { mattina: [a, 13], pomeriggio: [13, b], giornata: [a, b] };
   }
   const NOMI = { mattina: 'In mattinata', pomeriggio: 'Nel pomeriggio', giornata: 'In giornata' };

@@ -57,4 +57,6 @@ Eseguire in SQL Editor **aggiornamento-fasce.sql** (una volta) e poi **aggiornam
 - L'ora resta provvisoria finché il titolare non preme "Conferma orari" nel giro (modo vicino o lontano).
 
 ## Calendario
-Domenica chiusa; sabato 6 slot (9-15); lunedì-venerdì 8-18. Eseguire **aggiornamento-sabato.sql** in SQL Editor (dopo gli altri due).
+Domenica chiusa; sabato 6 slot (9-15); lunedì-venerdì 9-19. Eseguire **aggiornamento-sabato.sql** in SQL Editor (dopo gli altri due).
+
+Orari 9-19: eseguire **aggiornamento-orari.sql** dopo aggiornamento-sabato.sql.

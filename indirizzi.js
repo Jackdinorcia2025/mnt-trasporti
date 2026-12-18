@@ -74,7 +74,7 @@
     const tutte = [...mobili, ...fisse], n = tutte.length, m = mobili.length;
     const d = (a, b) => (a && b && a.lat && b.lat) ? km(a, b) : 0;
     let stati = new Map([['0|-1', { costo: 0, scelte: [] }]]);
-    for (let h = 8; h < 18; h++) {
+    for (let h = 9; h < 19; h++) {
       const prossimi = new Map();
       const metti = (k, v) => { const x = prossimi.get(k); if (!x || v.costo < x.costo) prossimi.set(k, v); };
       for (const [k, s] of stati) {
