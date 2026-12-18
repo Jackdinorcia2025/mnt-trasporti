@@ -289,9 +289,17 @@ function strisciaGiorni() {
 }
 
 // menu personale: nome, password, uscita
+// installazione come app: Chrome/Android/PC offrono un invito, iPhone si installa a mano da Safari
+let invitoInstalla = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); invitoInstalla = e; });
+window.addEventListener('appinstalled', () => { invitoInstalla = null; });
+const inApp = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+const iPhone = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
+const puoInstallare = () => !inApp() && (!!invitoInstalla || iPhone());
 function menuUtente() {
   return `<details class="menu"><summary aria-label="Menu di ${esc(io.nome)}"><span class="avatar" aria-hidden="true">${esc(io.nome.trim().charAt(0).toUpperCase())}</span><span class="chi">${esc(io.nome)}</span></summary>
     <div class="voci"><div class="intesta"><strong>${esc(io.nome)}</strong><span>${admin() ? 'Titolare' : 'Negozio'}</span></div>
+      ${puoInstallare() ? '<button data-installa>Installa l\'app</button>' : ''}
       <button data-password>Cambia password</button>
       <button data-esci>Esci</button></div></details>`;
 }
@@ -494,13 +502,18 @@ document.addEventListener('click', e => {
 });
 
 document.addEventListener('click', async e => {
-  const el = e.target.closest('[data-demo],[data-esci],[data-giorno],[data-prenota],[data-blocca],[data-cancella],[data-fatto],[data-modifica],[data-giro],[data-chiudi],[data-vai],[data-apri],[data-vista],[data-password],[data-nuove],[data-nuova],[data-viste],[data-blocca-giorno],[data-sblocca-giorno],[data-modo],[data-via],[data-dimenticata],[data-accesso],[data-prenota-fascia],[data-conferma]');
+  const el = e.target.closest('[data-demo],[data-esci],[data-giorno],[data-prenota],[data-blocca],[data-cancella],[data-fatto],[data-modifica],[data-giro],[data-chiudi],[data-vai],[data-apri],[data-vista],[data-password],[data-nuove],[data-nuova],[data-viste],[data-blocca-giorno],[data-sblocca-giorno],[data-modo],[data-via],[data-dimenticata],[data-accesso],[data-prenota-fascia],[data-conferma],[data-installa]');
   if (!el) return;
   const d = el.dataset;
   const voce = id => dati.voci.find(p => p.id === id);
   if ('demo' in d) return entrato(await DB.entra(d.demo));
   if ('esci' in d) { await DB.esci(); return entrato(null); }
   if ('chiudi' in d) return chiudi();
+  if ('installa' in d) {
+    chiudiMenu();
+    if (invitoInstalla) { invitoInstalla.prompt(); invitoInstalla = null; return; }
+    return avviso('Su iPhone: tocca Condividi in Safari, poi Aggiungi alla schermata Home.');
+  }
   if ('prenotaFascia' in d) return modulo(d.prenotaFascia);
   if ('conferma' in d) {
     const orari = daFare().filter(L.mobile).map(p => ({ id: p.id, ora: calcolo.orari[p.id] }));
