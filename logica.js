@@ -4,7 +4,11 @@
 
   // calendario: lun-ven 9-19, sabato 9-15 (6 slot), domenica chiusa
   const dow = g => new Date(g + 'T12:00:00Z').getUTCDay();
-  const ore = g => !g ? ORE : dow(g) === 0 ? [] : dow(g) === 6 ? ORE.filter(h => h >= 9 && h < 15) : ORE;
+  // giorni festivi (ogni anno): non si consegna e non si prenota. Per aggiungerne uno: "MM-GG": 'Nome'.
+  // Se cambi questo elenco, cambia anche aggiornamento-festivi.sql.
+  const FESTIVI = { '01-01': 'Capodanno', '01-06': 'Epifania', '12-25': 'Natale', '12-26': 'Santo Stefano' };
+  const festivo = g => (g && FESTIVI[g.slice(5)]) || '';
+  const ore = g => !g ? ORE : festivo(g) ? [] : dow(g) === 0 ? [] : dow(g) === 6 ? ORE.filter(h => h >= 9 && h < 15) : ORE;
 
   // "9 10,30" -> [9, 10.5]  "ENTRO LE 12" -> [8, 12]  "DOPO LE 17" -> [17, 18]
   function finestra(testo) {
@@ -151,6 +155,6 @@
     return 'giornata';
   }
 
-  const api = { ore, limiti, FASCE, NOMI, mobile, inFascia, ciSta, riordina, fasciaDaTesto, whatsapp, ORE, finestra, oreCompatibili, assegna, avvisi, leggiFoglio, testoMappa, tratte };
+  const api = { festivo, ore, limiti, FASCE, NOMI, mobile, inFascia, ciSta, riordina, fasciaDaTesto, whatsapp, ORE, finestra, oreCompatibili, assegna, avvisi, leggiFoglio, testoMappa, tratte };
   if (typeof module !== 'undefined') module.exports = api; else root.L = api;
 })(this);

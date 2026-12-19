@@ -25,7 +25,9 @@
       if (new Set(prese).size !== prese.length) throw new Error(OCCUPATO);
     };
     // un orario preciso non può prendere l'ora tenuta da una consegna a fascia
+    const telefonoOk = p => p.blocco || String(p.telefono || '').replace(/\D/g, '').length >= 6;
     const controlla = (p, id) => {
+      if (!telefonoOk(p)) throw new Error('Il numero di telefono è obbligatorio.');
       if (p.fascia) return;
       const nuove = ore({ durata: 1, ...p });
       if (memoria.some(x => x.id !== id && x.giorno === p.giorno && L.mobile(x) && ore(x).some(h => nuove.includes(h)))) throw new Error(OCCUPATO);
@@ -60,6 +62,7 @@
         return memoria.filter(p => !p.blocco && p.cliente_id !== io.id && p.creata_il > dopo).map(p => ({ ...p }));
       },
       recupero: () => false,
+      offline: () => false, ultimo: () => null,
       async recupera() { throw new Error('In demo non si inviano email.'); },
       async nuovaPassword() {},
       async password() { throw new Error('In demo la password non si può cambiare.'); },
@@ -82,34 +85,79 @@
     let recupero = /type=recovery/.test(location.hash);
     const sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
     sb.auth.onAuthStateChange(evento => { if (evento === 'PASSWORD_RECOVERY') recupero = true; });
-    let io = null;
+    let io = null, fuoriRete = false;
+    const OFFLINE = 'Sei senza rete: questa operazione richiede la connessione.';
+    // copia sul dispositivo dell'ultimo giro scaricato, per quando in furgone manca il segnale
+    const K = 'consegne:cache:';
+    const leggi = k => { try { return JSON.parse(localStorage.getItem(K + k)); } catch (e) { return null; } };
+    const scrivi = (k, v) => { try { localStorage.setItem(K + k, JSON.stringify(v)); } catch (e) {} };
+    const svuota = () => { try { Object.keys(localStorage).filter(k => k.startsWith(K)).forEach(k => localStorage.removeItem(k)); } catch (e) {} };
+    const manca = e => !navigator.onLine || /failed to fetch|networkerror|load failed|network request failed|fetch/i.test(String((e && e.message) || e || ''));
+    const segna = ok => { fuoriRete = !ok; if (ok) scrivi('sync', Date.now()); };
     const ok = ({ data, error }) => {
       if (error) throw new Error(error.code === '23P01' ? OCCUPATO : error.message);
       return data;
     };
+    // per le modifiche: senza rete si ferma con un messaggio chiaro
+    const scrittura = async fn => {
+      if (!navigator.onLine) throw new Error(OFFLINE);
+      try { return await fn(); } catch (e) { if (manca(e)) throw new Error(OFFLINE); throw e; }
+    };
     async function profilo() {
-      const { data } = await sb.auth.getSession();
-      if (!data.session) return (io = null);
-      const p = ok(await sb.from('profili').select('*').eq('id', data.session.user.id).maybeSingle());
-      if (!p) { await sb.auth.signOut(); throw new Error('Utente non abilitato: chiedi al titolare.'); }
-      return (io = p);
+      try {
+        const { data } = await sb.auth.getSession();
+        if (!data.session) {
+          // senza rete il rinnovo della sessione non riesce: si usa l'ultimo profilo noto
+          const salvato = leggi('profilo');
+          if (!navigator.onLine && salvato) { fuoriRete = true; return (io = salvato); }
+          return (io = null);
+        }
+        const r = await sb.from('profili').select('*').eq('id', data.session.user.id).maybeSingle();
+        if (r.error && manca(r.error)) throw r.error;
+        const p = ok(r);
+        if (!p) { await sb.auth.signOut(); svuota(); throw new Error('Utente non abilitato: chiedi al titolare.'); }
+        scrivi('profilo', p); segna(true);
+        return (io = p);
+      } catch (e) {
+        const salvato = leggi('profilo');
+        if (manca(e) && salvato) { fuoriRete = true; return (io = salvato); }
+        throw e;
+      }
     }
     return {
       sessione: profilo,
-      async entra(email, password) { ok(await sb.auth.signInWithPassword({ email, password })); return profilo(); },
-      async esci() { await sb.auth.signOut(); io = null; },
-      async clienti() { return ok(await sb.from('profili').select('*').order('nome')); },
+      async entra(email, password) {
+        if (!navigator.onLine) throw new Error(OFFLINE);
+        ok(await sb.auth.signInWithPassword({ email, password })); return profilo();
+      },
+      async esci() { await sb.auth.signOut().catch(() => {}); io = null; svuota(); },
+      offline: () => fuoriRete,
+      ultimo: () => leggi('sync'),
+      async clienti() {
+        try { const r = ok(await sb.from('profili').select('*').order('nome')); scrivi('clienti', r); return r; }
+        catch (e) { const c = leggi('clienti'); if (manca(e) && c) { fuoriRete = true; return c; } throw e; }
+      },
       async giorno(g) {
-        const [voci, stato] = await Promise.all([
-          sb.from('prenotazioni').select('*').eq('giorno', g).order('ora'),
-          sb.rpc('stato_giorno', { g })
-        ]);
-        const righe = ok(stato);
-        return { voci: ok(voci), stato: righe, occupate: righe.map(r => r.ora) };
+        try {
+          const [voci, stato] = await Promise.all([
+            sb.from('prenotazioni').select('*').eq('giorno', g).order('ora'),
+            sb.rpc('stato_giorno', { g })
+          ]);
+          const righe = ok(stato);
+          const r = { voci: ok(voci), stato: righe, occupate: righe.map(r => r.ora) };
+          scrivi('g' + g, r); segna(true);
+          return r;
+        } catch (e) {
+          if (!manca(e)) throw e;
+          fuoriRete = true;
+          return leggi('g' + g) || { voci: [], stato: [], occupate: [], senzaDati: true };
+        }
       },
       async nuove(dopo) {
-        return ok(await sb.from('prenotazioni').select('*').eq('blocco', false).neq('cliente_id', io.id)
-          .gt('creata_il', dopo).order('creata_il'));
+        try {
+          return ok(await sb.from('prenotazioni').select('*').eq('blocco', false).neq('cliente_id', io.id)
+            .gt('creata_il', dopo).order('creata_il'));
+        } catch (e) { if (manca(e)) return []; throw e; }
       },
       recupero: () => recupero,
       async recupera(email) {
@@ -117,17 +165,24 @@
       },
       async nuovaPassword(nuova) { ok(await sb.auth.updateUser({ password: nuova })); recupero = false; },
       async password(attuale, nuova) {
-        const { data } = await sb.auth.getSession();
-        const prova = await sb.auth.signInWithPassword({ email: data.session.user.email, password: attuale });
-        if (prova.error) throw new Error('La password attuale non è corretta.');
-        ok(await sb.auth.updateUser({ password: nuova, current_password: attuale }));
+        return scrittura(async () => {
+          const { data } = await sb.auth.getSession();
+          const prova = await sb.auth.signInWithPassword({ email: data.session.user.email, password: attuale });
+          if (prova.error) throw new Error('La password attuale non è corretta.');
+          ok(await sb.auth.updateUser({ password: nuova, current_password: attuale }));
+        });
       },
-      async conferma(orari) { ok(await sb.rpc('conferma_orari', { orari })); },
-      async aggiungi(lista) { lista = lista.slice().sort((a, b) => !!a.fascia - !!b.fascia); ok(await sb.from('prenotazioni').insert(lista)); },
-      async modifica(id, campi) { ok(await sb.from('prenotazioni').update(campi).eq('id', id)); },
+      async conferma(orari) { return scrittura(async () => ok(await sb.rpc('conferma_orari', { orari }))); },
+      async aggiungi(lista) {
+        lista = lista.slice().sort((a, b) => !!a.fascia - !!b.fascia);
+        return scrittura(async () => ok(await sb.from('prenotazioni').insert(lista)));
+      },
+      async modifica(id, campi) { return scrittura(async () => ok(await sb.from('prenotazioni').update(campi).eq('id', id))); },
       async cancella(id) {
-        const tolte = ok(await sb.from('prenotazioni').delete().eq('id', id).select());
-        if (!tolte.length) throw new Error('Non puoi più annullare questa prenotazione.');
+        return scrittura(async () => {
+          const tolte = ok(await sb.from('prenotazioni').delete().eq('id', id).select());
+          if (!tolte.length) throw new Error('Non puoi più annullare questa prenotazione.');
+        });
       }
     };
   }

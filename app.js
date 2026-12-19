@@ -9,9 +9,10 @@ const fascia = (ora, durata = 1) => `${ora}–${ora + durata}`;
 let io, giorno = piu(oggi(), 1), dati = { voci: [], occupate: [], stato: [] }, clienti = [], sett = {};
 const pc = matchMedia('(min-width: 900px)');
 const domenica = g => new Date(g + 'T12:00:00Z').getUTCDay() === 0;
-if (domenica(giorno)) giorno = piu(giorno, 1);
-// salta la domenica (chiuso)
-const senzaDomenica = (g, verso = 1) => domenica(g) ? piu(g, verso) : g;
+// salta i giorni chiusi (domenica e festivi)
+const chiuso = g => !L.ore(g).length;
+const senzaDomenica = (g, verso = 1) => { while (chiuso(g)) g = piu(g, verso); return g; };
+giorno = senzaDomenica(giorno);
 const lunedi = g => piu(g, -((new Date(g + 'T12:00:00Z').getUTCDay() + 6) % 7));
 const settGiorno = g => new Date(g + 'T12:00:00Z').toLocaleDateString('it-IT', { weekday: 'short' });
 const breve = g => new Date(g + 'T12:00:00Z').toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric' });
@@ -59,7 +60,7 @@ function apri(html) { document.body.append($('#toast')); const d = $('#foglio');
 function chiudi() { $('#foglio').close(); }
 
 async function carica(silenzioso) {
-  const prima = JSON.stringify([sett, nuove]);
+  const prima = JSON.stringify([sett, nuove, DB.offline()]);
   await prova(async () => {
     const giorni = Array.from({ length: 6 }, (_, i) => piu(lunedi(giorno), i));
     const letti = await Promise.all(giorni.map(g => DB.giorno(g)));
@@ -68,7 +69,7 @@ async function carica(silenzioso) {
     nuove = admin() ? (await DB.nuove(vistoFino())).filter(n => !aperte().includes(n.id)) : [];
   });
   // il controllo periodico ridisegna solo se è cambiato qualcosa
-  if (!silenzioso || JSON.stringify([sett, nuove]) !== prima) disegna();
+  if (!silenzioso || JSON.stringify([sett, nuove, DB.offline()]) !== prima) disegna();
 }
 
 function accesso() {
@@ -189,7 +190,7 @@ function settimana() {
   return `<div class="tabella"><table><thead><tr><th><span class="nascosto">Orario</span></th>
     ${giorni.map(g => { const t = `<span class="gs">${esc(settGiorno(g))}</span><b class="gn">${Number(g.slice(8))}</b>`;
       return `<th class="${g === oggi() ? 'oggi' : ''}">${admin()
-      ? `<button class="apri-giorno" data-vai="${g}">${t}</button>` : t}${g === oggi() ? '<small>oggi</small>' : ''}</th>`; }).join('')}</tr></thead>
+      ? `<button class="apri-giorno" data-vai="${g}">${t}</button>` : t}${g === oggi() ? '<small>oggi</small>' : ''}${L.festivo(g) ? `<small class="festa">${esc(L.festivo(g))}</small>` : ''}</th>`; }).join('')}</tr></thead>
     <tbody>${L.ORE.map(h => `<tr><th>${fascia(h)}</th>${giorni.map(g => {
       const mia = sett[g].voci.find(v => h >= v.ora && h < v.ora + v.durata);
       const td = `<td class="${g === oggi() ? 'col-oggi' : ''}${g < oggi() ? ' passato' : ''}">`;
@@ -284,7 +285,7 @@ function strisciaGiorni() {
   return `<div class="giorni">${Object.keys(sett).map(g => {
     const n = sett[g].voci.filter(p => !p.blocco).length;
     return `<button data-vai="${g}" class="${g === giorno ? 'scelto' : ''}" ${g === giorno ? 'aria-current="date"' : ''}>
-      <span>${esc(breve(g))}</span><b>${n || '–'}</b>${barra(sett[g], g)}</button>`;
+      <span>${esc(breve(g))}</span><b>${n || (L.festivo(g) ? 'festa' : '–')}</b>${barra(sett[g], g)}</button>`;
   }).join('')}</div>`;
 }
 
@@ -304,6 +305,15 @@ function menuUtente() {
       <button data-esci>Esci</button></div></details>`;
 }
 const chiudiMenu = () => document.querySelectorAll('.menu[open]').forEach(m => m.removeAttribute('open'));
+
+// senza rete si vede l'ultimo giro scaricato
+function bannerRete() {
+  if (!DB.offline()) return '';
+  const t = DB.ultimo();
+  const quando = t ? new Date(t).toLocaleString('it-IT', { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+  const vuoto = dati && dati.senzaDati ? ' Questo giorno non era stato scaricato.' : '';
+  return `<div class="senza-rete" role="status">Senza rete: vedi i dati scaricati${quando ? ' ' + esc(quando) : ''}. Per prenotare o modificare serve la connessione.${vuoto}</div>`;
+}
 
 function disegna() {
   const vistaSett = vistaAttuale() === 'settimana';
@@ -325,6 +335,7 @@ function disegna() {
         ${nuove.length ? `<button class="btn avvisi" data-nuove>Nuove: ${nuove.length}</button>` : ''}
         ${menuUtente()}</div>
     </header>
+    ${bannerRete()}
     ${admin() && !vistaSett ? strisciaGiorni() : ''}
     ${admin() && !vistaSett ? `<div class="due"><main>${giornata()}</main><aside><h2>Giro del giorno</h2>${listaGiro()}
         ${legenda()}${chiaveFascia}</aside></div>`
@@ -339,6 +350,7 @@ function quandoDati(quando, durata, prima) {
   return { ora, durata: Number(durata), fascia: stessa ? prima.fascia : '', confermata: !!stessa };
 }
 
+const ALTRO = '__altro';
 const ARTICOLI = ['FORNO', 'FRIGORIFERO', 'LAVASTOVIGLIE', 'LAVATRICE', 'TV'];
 const conIncasso = t => !!t && !/^\s*(no|0)?\s*$/i.test(t);
 
@@ -352,8 +364,10 @@ function separa(indirizzo) {
 }
 
 function modulo(ora, p) {
+  if (DB.offline()) return avviso('Sei senza rete: per prenotare serve la connessione.');
   const v = p || { nome: '', indirizzo: '', comune: '', telefono: '', articolo: '', incasso: '', note: '', durata: 1, ora };
   const ind = separa(v.indirizzo);
+  const altro = !!String(v.comune || '').trim() && !I.COMUNI.includes(comuneNoto(v.comune));
   const campo = (n, t, extra = '') => `<label>${t}<input name="${n}" value="${esc(v[n])}" ${extra}></label>`;
   const durate = admin() ? [1, 2, 3, 4] : [1, 2];
   const scelto = p && p.fascia && !p.confermata ? p.fascia : ora ?? (p ? p.ora : '');
@@ -369,14 +383,16 @@ function modulo(ora, p) {
     <label class="solo-preciso" ${L.FASCE[scelto] ? 'hidden' : ''}>Durata<select name="durata">${durate.map(d => `<option value="${d}" ${d === v.durata ? 'selected' : ''}>${d} ${d > 1 ? 'ore' : 'ora'}</option>`).join('')}</select></label>
     ${campo('nome', 'Nome del destinatario', 'required maxlength="120"')}
     <label>Comune<select name="comune" required><option value="">Scegli…</option>
-      ${[...(comuneNoto(v.comune) && !I.COMUNI.includes(comuneNoto(v.comune)) ? [v.comune] : []), ...I.COMUNI].map(c => `<option value="${esc(c)}" ${c === comuneNoto(v.comune) ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+      ${I.COMUNI.map(c => `<option value="${esc(c)}" ${c === comuneNoto(v.comune) ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+      <option value="${ALTRO}" ${altro ? 'selected' : ''}>Altro comune…</option>
     </select></label>
+    <label class="solo-altro" ${altro ? '' : 'hidden'}>Nome del comune<input name="comune_altro" value="${esc(altro ? v.comune : '')}" maxlength="80" autocomplete="off" ${altro ? 'required' : ''}></label>
     <div class="riga-via">
       <label>Via<input name="via" value="${esc(ind.via)}" required maxlength="180" autocomplete="off" placeholder="Scrivi e scegli"></label>
       <label>Civico<input name="civico" value="${esc(ind.civico)}" required maxlength="12" autocomplete="off"></label>
     </div>
     <div id="suggerimenti" aria-live="polite"></div>
-    ${campo('telefono', 'Telefono', 'type="tel" maxlength="40"')}
+    ${campo('telefono', 'Telefono (obbligatorio)', 'type="tel" maxlength="40" required minlength="6" inputmode="tel" autocomplete="off"')}
     <label>Articolo<select name="articolo"><option value="">Scegli…</option>
       ${[...(v.articolo && !ARTICOLI.includes(v.articolo) ? [v.articolo] : []), ...ARTICOLI].map(a => `<option value="${esc(a)}" ${a === v.articolo ? 'selected' : ''}>${esc(a)}</option>`).join('')}
     </select></label>
@@ -387,11 +403,14 @@ function modulo(ora, p) {
   scelta = null;
 }
 
+// comune scelto nel modulo (dalla tendina o scritto a mano)
+const comuneForm = f => (f.comune.value === ALTRO ? f.comune_altro.value : f.comune.value).trim();
+
 // suggerimenti delle vie mentre si scrive
 let scelta = null, attesa, richiesta = 0;
 function suggerisci(f) {
   clearTimeout(attesa);
-  const box = f.querySelector('#suggerimenti'), testo = f.via.value.trim(), comune = f.comune.value.trim(), n = ++richiesta;
+  const box = f.querySelector('#suggerimenti'), testo = f.via.value.trim(), comune = comuneForm(f), n = ++richiesta;
   box.innerHTML = '';
   if (testo.length < 3 || !comune) return;
   attesa = setTimeout(async () => {
@@ -431,13 +450,14 @@ function moduloPassword() {
 /* ---------- Excel ---------- */
 let bozza = null;
 async function leggiExcel(file) {
+  if (DB.offline()) return avviso('Sei senza rete: per caricare un Excel serve la connessione.');
   await prova(async () => {
     const wb = XLSX.read(await file.arrayBuffer());
     const righe = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true });
     const { giorno: g, voci } = L.leggiFoglio(righe);
     if (!voci.length) throw new Error('Nel file non ci sono righe con nome e indirizzo.');
     if (g) giorno = g;
-    if (!L.ore(giorno).length) throw new Error('La domenica non si consegna: scegli un altro giorno.');
+    if (!L.ore(giorno).length) throw new Error('Quel giorno è chiuso (domenica o festivo): scegli un altro giorno.');
     dati = await DB.giorno(giorno); disegna();
     if (!admin() && giorno <= oggi()) throw new Error('Si prenota solo da domani in poi.');
     bozza = L.assegna(voci.map(v => ({ ...v, fascia: L.fasciaDaTesto(v.preferenza) })), dati.occupate, giorno)
@@ -446,6 +466,7 @@ async function leggiExcel(file) {
   });
 }
 
+const telOk = t => String(t || '').replace(/\D/g, '').length >= 6;
 function anteprima(senzaData) {
   const occ = new Set(dati.occupate);
   apri(`<form id="importa"><h2>Controlla: ${esc(umano(giorno))}</h2>
@@ -455,6 +476,7 @@ function anteprima(senzaData) {
       <div class="sub">Richiesto: ${esc(r.preferenza || 'qualsiasi')}</div>
       ${L.avvisi(r).length ? `<div class="warn">⚠ ${esc(L.avvisi(r).join(', '))}</div>` : ''}
       ${r.quando === '' ? '<div class="warn">⚠ nessun posto nella fascia richiesta</div>' : ''}
+      ${telOk(r.telefono) ? '' : `<label class="tel-manca">Telefono mancante (obbligatorio)<input name="t${i}" type="tel" maxlength="40" inputmode="tel" autocomplete="off" placeholder="Scrivi il numero"></label>`}
       <select name="o${i}" aria-label="Quando per ${esc(r.nome)}"><option value="">Non importare</option>
       ${Object.keys(L.FASCE).filter(f => fasciaLibera(dati, f)).map(f => `<option value="${f}" ${f === r.quando ? 'selected' : ''}>${L.NOMI[f]}</option>`).join('')}
       ${L.ore(giorno).filter(h => oraLibera(dati, h)).map(h => `<option value="${h}" ${h === r.quando ? 'selected' : ''}>${fascia(h)}</option>`).join('')}</select></fieldset>`).join('')}
@@ -577,13 +599,18 @@ document.addEventListener('click', async e => {
 
 document.addEventListener('input', e => {
   const f = e.target.form;
-  if (!f || f.id !== 'modulo' || !['via', 'comune'].includes(e.target.name)) return;
+  if (!f || f.id !== 'modulo' || !['via', 'comune', 'comune_altro'].includes(e.target.name)) return;
   scelta = null; suggerisci(f);
 });
 
 document.addEventListener('change', e => {
   // la durata si sceglie solo con un orario preciso
   if (e.target.name === 'quando') e.target.form.querySelector('.solo-preciso').hidden = !!L.FASCE[e.target.value];
+  if (e.target.name === 'comune' && e.target.form.id === 'modulo') {
+    const f = e.target.form, a = e.target.value === ALTRO;
+    f.querySelector('.solo-altro').hidden = !a; f.comune_altro.required = a;
+    if (a) f.comune_altro.focus();
+  }
   if (e.target.id === 'data' && e.target.value) { giorno = senzaDomenica(e.target.value); carica(); }
   if (e.target.id === 'excel' && e.target.files[0]) leggiExcel(e.target.files[0]);
 });
@@ -615,13 +642,18 @@ document.addEventListener('submit', async e => {
   let ok;
   if (f.id === 'modulo') {
     const prima = dati.voci.find(x => x.id === f.dataset.id);
-    const { quando, durata, ...resto } = v;
+    const { quando, durata, comune_altro, ...resto } = v;
+    resto.comune = comuneNoto(comuneForm(f));
+    if (!resto.comune) return avviso('Scrivi il nome del comune.');
+    if (resto.telefono.replace(/\D/g, '').length < 6) return avviso('Il numero di telefono è obbligatorio.');
     const p = await conPosizione({ ...resto, ...quandoDati(quando, durata, prima), ritiro: 'ritiro' in v,
       incasso: !('incasso' in v) ? 'NO' : prima && conIncasso(prima.incasso) ? prima.incasso : 'SI' }, prima);
     ok = await prova(() => f.dataset.id ? DB.modifica(f.dataset.id, p) : DB.aggiungi([{ ...p, giorno, cliente_id: io.id }]));
   } else {
     const lista = bozza.map(({ quando, ...r }, i) => v['o' + i] === '' ? null
-      : { ...r, giorno, cliente_id: v.cliente || io.id, ...quandoDati(v['o' + i], 1) }).filter(Boolean);
+      : { ...r, telefono: telOk(r.telefono) ? r.telefono : String(v['t' + i] || '').trim(), giorno, cliente_id: v.cliente || io.id, ...quandoDati(v['o' + i], 1) }).filter(Boolean);
+    const senza = lista.find(r => !telOk(r.telefono));
+    if (senza) return avviso('Manca il telefono di ' + senza.nome + ': scrivilo, oppure scegli "Non importare".');
     if (!lista.length) return avviso('Nessuna riga selezionata.');
     ok = await prova(() => DB.aggiungi(lista)); // tutto o niente
   }
@@ -673,3 +705,8 @@ async function controllaVersione() {
 controllaVersione();
 setInterval(controllaVersione, 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) controllaVersione(); });
+
+// uso senza rete: l'app resta salvata sul dispositivo e si apre anche senza segnale
+if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+window.addEventListener('online', () => { if (io) carica(true); });
+window.addEventListener('offline', () => { if (io) carica(true); });

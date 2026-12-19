@@ -63,3 +63,11 @@ Orari 9-19: eseguire **aggiornamento-orari.sql** dopo aggiornamento-sabato.sql.
 
 ## Aggiornamenti automatici
 Ad ogni aggiornamento va caricato anche **versione.json** (cambia il numero dentro). I terminali lo controllano ogni minuto e all'apertura: se è diverso, si ricaricano da soli appena non c'è una finestra aperta. La prima volta che si passa a questa versione serve un normale Ctrl+F5 / riapertura dell'app.
+
+## Uso senza rete, telefono obbligatorio, altro comune
+- **Senza rete**: dopo la prima apertura con segnale, l'app resta salvata sul dispositivo. Se in furgone manca il segnale si apre lo stesso e mostra l'ultimo giro scaricato (con l'avviso "Senza rete"); Chiama e Naviga funzionano dai dati salvati. Prenotare o modificare richiede la connessione. Aprire l'app almeno una volta con segnale ogni mattina.
+- **Telefono obbligatorio**: lanciare una volta **aggiornamento-telefono.sql** nell'SQL Editor di Supabase. Le vecchie consegne senza numero non danno problemi.
+- **Altro comune**: in fondo alla tendina dei comuni c'è "Altro comune…" per scrivere un comune fuori provincia.
+
+## Festività
+Capodanno (1 gen), Epifania (6 gen), Natale (25 dic) e Santo Stefano (26 dic) sono chiusi: nessuno slot, e l'app salta quei giorni. Lanciare **aggiornamento-festivi.sql** su Supabase (dopo aggiornamento-orari.sql). Per aggiungere altre feste: elenco `FESTIVI` in logica.js e lista nel file SQL.
