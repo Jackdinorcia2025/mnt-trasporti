@@ -60,3 +60,6 @@ Eseguire in SQL Editor **aggiornamento-fasce.sql** (una volta) e poi **aggiornam
 Domenica chiusa; sabato 6 slot (9-15); lunedì-venerdì 9-19. Eseguire **aggiornamento-sabato.sql** in SQL Editor (dopo gli altri due).
 
 Orari 9-19: eseguire **aggiornamento-orari.sql** dopo aggiornamento-sabato.sql.
+
+## Aggiornamenti automatici
+Ad ogni aggiornamento va caricato anche **versione.json** (cambia il numero dentro). I terminali lo controllano ogni minuto e all'apertura: se è diverso, si ricaricano da soli appena non c'è una finestra aperta. La prima volta che si passa a questa versione serve un normale Ctrl+F5 / riapertura dell'app.

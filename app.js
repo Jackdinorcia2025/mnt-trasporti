@@ -652,3 +652,24 @@ prova(async () => {
   await entrato(u);
   if (linkScaduto) avviso('Il link è scaduto o già usato: richiedine uno nuovo.');
 }).then(ok => { if (!ok) accesso(); });
+
+// ---- aggiornamento automatico: se su GitHub c'è una versione nuova, ogni terminale la scarica da solo
+let versioneCaricata = null, aggiornando = false;
+async function controllaVersione() {
+  if (aggiornando || location.protocol === 'file:') return;
+  try {
+    const r = await fetch('versione.json?' + Date.now(), { cache: 'no-store' });
+    const { v } = await r.json();
+    if (versioneCaricata === null) { versioneCaricata = v; return; }
+    if (v === versioneCaricata) return;
+    // non interrompe chi sta scrivendo: aspetta che la finestra sia chiusa
+    if ($('#foglio').open || document.querySelector('.menu[open]') || DB.recupero()) return;
+    aggiornando = true;
+    const file = ['index.html', 'stile.css', 'config.js', 'logica.js', 'indirizzi.js', 'dati.js', 'app.js', 'manifest.json'];
+    await Promise.all(file.map(f => fetch(f, { cache: 'reload' }).catch(() => {})));
+    location.reload();
+  } catch (e) { /* offline: riprova al prossimo giro */ }
+}
+controllaVersione();
+setInterval(controllaVersione, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) controllaVersione(); });
