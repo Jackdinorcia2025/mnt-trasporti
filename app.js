@@ -56,7 +56,8 @@ function avviso(t) {
 }
 async function prova(fn) { try { await fn(); return true; } catch (e) { avviso(e.message); return false; } }
 
-function apri(html) { document.body.append($('#toast')); const d = $('#foglio'); d.innerHTML = html; if (!d.open) d.showModal(); }
+// ogni finestra ha la X in alto a destra, così non serve scendere fino a "Chiudi"
+function apri(html) { document.body.append($('#toast')); const d = $('#foglio'); d.innerHTML = '<button type="button" class="chiudi-x" data-chiudi aria-label="Chiudi">×</button>' + html; if (!d.open) d.showModal(); }
 function chiudi() { ricevutoId = null; perCliente = null; $('#foglio').close(); }
 
 async function carica(silenzioso) {

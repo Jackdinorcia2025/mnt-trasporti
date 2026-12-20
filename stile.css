@@ -304,3 +304,6 @@ button.mini{font:inherit;cursor:pointer}
 .slot.libero.in-piu{border-style:dashed;border-color:var(--verde-scuro);background:#F3FAF0}
 .slot.libero.in-piu small{font-weight:500;opacity:.75;margin-left:6px}
 .piu-uno{font-style:normal;font-size:10.5px;background:#fff;color:#1F2023;border-radius:10px;padding:0 6px;margin-left:4px}
+/* X di chiusura delle finestre: resta visibile anche scorrendo */
+.chiudi-x{position:sticky;top:-6px;float:right;z-index:2;width:40px;height:40px;margin:-8px -6px 0 8px;border:1px solid var(--linea);border-radius:50%;background:var(--carta);color:var(--ink);font-size:24px;line-height:1;cursor:pointer;box-shadow:var(--ombra)}
+.chiudi-x:hover{background:var(--bg)}
