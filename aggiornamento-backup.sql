@@ -1,6 +1,7 @@
 -- Copia di sicurezza su Google Calendar e Fogli Google.
 -- Uno script nell'account Google del titolare legge le consegne ogni 10 minuti con un codice segreto
 -- e le copia nel suo calendario e in un foglio. Si può lanciare più volte senza problemi.
+-- Va lanciato dopo aggiornamento-articolo.sql.
 
 create table if not exists public.impostazioni (chiave text primary key, valore text not null);
 alter table public.impostazioni enable row level security;
@@ -21,7 +22,7 @@ begin
   end if;
   return coalesce((select json_agg(r order by r.giorno, r.ora) from (
     select p.id, p.giorno, p.ora, p.durata, p.blocco, p.nome, p.indirizzo, p.comune, p.telefono, p.articolo,
-           p.ritiro, p.incasso, p.note, p.preferenza, p.fascia, p.confermata, p.fatto, p.creata_il,
+           p.ritiro, p.doppia, p.montaggio, p.pollici, p.incasso, p.note, p.preferenza, p.fascia, p.confermata, p.fatto, p.creata_il,
            coalesce(c.nome, '') as negozio
     from public.prenotazioni p left join public.profili c on c.id = p.cliente_id) r), '[]'::json);
 end $$;

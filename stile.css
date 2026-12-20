@@ -290,3 +290,11 @@ thead th .apri-giorno:hover .gn{text-decoration:underline}
 .passi{list-style:none;padding:0;margin:14px 0;display:grid;gap:10px}
 .passi li{display:grid;gap:4px}
 textarea.script{width:100%;height:50vh;font:12px/1.4 ui-monospace,Consolas,monospace}
+/* finestra Chiama */
+.chiama{display:grid;gap:10px;text-align:center}
+.chiama .numero{font-size:30px;font-weight:800;letter-spacing:.04em;margin:4px 0}
+.chiama .qr{width:220px;max-width:70vw;margin:0 auto;background:#fff;padding:6px;border-radius:12px}
+.chiama .qr svg{display:block;width:100%;height:auto}
+button.mini{font:inherit;cursor:pointer}
+.chiama .btn svg{width:18px;height:18px;flex:none;margin-right:8px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.dettagli .doppia{background:#FDE7D7;color:#8A3A0C}.dettagli .montaggio{background:#EDE4F7;color:#4E2A7A}

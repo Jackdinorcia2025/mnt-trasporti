@@ -137,7 +137,7 @@ function scheda(p) {
   const av = L.avvisi(p);
   if (p.blocco) return `<div class="slot blocco">${orario(p)}<div>Non disponibile</div>
     <button class="mini" data-cancella="${p.id}">Sblocca</button></div>`;
-  const dettagli = [p.fascia && ['fascia', L.NOMI[p.fascia] + (p.confermata ? ', orario confermato' : ', orario da confermare')], p.articolo && ['', p.articolo], p.ritiro && ['ritiro', 'Ritiro usato'],
+  const dettagli = [p.fascia && ['fascia', L.NOMI[p.fascia] + (p.confermata ? ', orario confermato' : ', orario da confermare')], p.articolo && ['', p.articolo + (p.pollici ? ' ' + p.pollici + '"' : '')], p.doppia && ['doppia', 'Doppia (2 pezzi)'], p.montaggio && ['montaggio', 'Montaggio a incasso'], p.ritiro && ['ritiro', 'Ritiro usato'],
     conIncasso(p.incasso) && ['incasso', /^s[iì]$/i.test(p.incasso) ? 'Incasso alla consegna' : 'Incasso: ' + p.incasso],
     p.preferenza && ['', 'Richiesto: ' + p.preferenza]].filter(Boolean);
   return `<div class="slot presa ${admin() ? colore(p.cliente_id) : 'c-mio'}${daDef(p)} ${p.fatto ? 'fatto' : ''}" data-id="${p.id}">${orario(p)}
@@ -150,7 +150,7 @@ function scheda(p) {
       ${av.length ? `<div class="warn">⚠ ${esc(av.join(', '))}</div>` : ''}
       <div class="azioni">
         ${admin() ? `<a class="mini amber" target="_blank" rel="noopener" href="${esc(L.tratte([p])[0].url)}">${I_NAVIGA}Naviga</a>` : ''}
-        ${p.telefono ? `<a class="mini" href="tel:${esc(p.telefono.replace(/[^\d+]/g, ''))}">${I_CHIAMA}Chiama</a>` : ''}
+        ${p.telefono ? `<button type="button" class="mini" data-chiama="${esc(p.telefono)}" data-nome="${esc(p.nome)}">${I_CHIAMA}Chiama</button>` : ''}
         ${admin() && avvisaCliente(p) ? `<a class="mini wa" target="_blank" rel="noopener" href="${esc(avvisaCliente(p))}">${I_AVVISA}Avvisa</a>` : ''}
         ${admin() ? `<button class="mini" data-fatto="${p.id}">${I_FATTA}${p.fatto ? 'Riapri' : 'Fatta'}</button>` : ''}
         <span class="altre">
@@ -399,6 +399,9 @@ function modulo(ora, p) {
     <label>Articolo<select name="articolo"><option value="">Scegli…</option>
       ${[...(v.articolo && !ARTICOLI.includes(v.articolo) ? [v.articolo] : []), ...ARTICOLI].map(a => `<option value="${esc(a)}" ${a === v.articolo ? 'selected' : ''}>${esc(a)}</option>`).join('')}
     </select></label>
+    <label class="solo-tv" ${v.articolo === 'TV' ? '' : 'hidden'}>Pollici TV<input type="number" name="pollici" min="10" max="120" step="1" inputmode="numeric" value="${esc(v.pollici || '')}" placeholder="es. 55"></label>
+    <label class="check"><input type="checkbox" name="doppia" ${v.doppia ? 'checked' : ''}> Doppia (2 pezzi)</label>
+    <label class="check"><input type="checkbox" name="montaggio" ${v.montaggio ? 'checked' : ''}> Montaggio a incasso</label>
     <label class="check"><input type="checkbox" name="ritiro" ${v.ritiro ? 'checked' : ''}> Ritiro dell'usato</label>
     <label class="check"><input type="checkbox" name="incasso" ${conIncasso(v.incasso) ? 'checked' : ''}> Incasso alla consegna</label>
     ${campo('note', 'Note', 'maxlength="500"')}
@@ -514,6 +517,19 @@ async function copiaScript() {
   }
 }
 
+// Chiama: su un tablet senza SIM il link tel: apre "salva contatto", quindi si offre anche il QR da inquadrare col telefono
+function finestraChiama(telefono, nome) {
+  const num = telefono.replace(/[^\d+]/g, '');
+  let qr = '';
+  try { const q = qrcode(0, 'M'); q.addData('tel:' + num); q.make(); qr = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true }); } catch (e) {}
+  apri(`<div class="chiama"><h2>Chiama ${esc(nome)}</h2>
+    <p class="numero">${esc(telefono)}</p>
+    <a class="btn primary" href="tel:${esc(num)}">${I_CHIAMA}Chiama da questo dispositivo</a>
+    ${qr ? `<div class="qr">${qr}</div><p class="sub">Dal tablet senza SIM: inquadra il codice con la fotocamera del telefono e tocca il numero che compare.</p>` : ''}
+    <button type="button" class="btn" data-copia-numero="${esc(num)}">Copia numero</button>
+    <button type="button" class="btn" data-chiudi>Chiudi</button></div>`);
+}
+
 function moduloPassword() {
   const campo = (n, t, auto) => `<label>${t}<input type="password" name="${n}" autocomplete="${auto}" required ${n === 'attuale' ? '' : 'minlength="8"'}></label>`;
   apri(`<form id="password"><h2>Cambia password</h2>
@@ -604,7 +620,7 @@ document.addEventListener('click', e => {
 });
 
 document.addEventListener('click', async e => {
-  const el = e.target.closest('[data-demo],[data-esci],[data-giorno],[data-prenota],[data-blocca],[data-cancella],[data-fatto],[data-modifica],[data-giro],[data-ricevuti],[data-apri-ricevuto],[data-scarta-ricevuto],[data-email-negozi],[data-chiudi],[data-vai],[data-apri],[data-vista],[data-password],[data-nuove],[data-nuova],[data-viste],[data-blocca-giorno],[data-sblocca-giorno],[data-modo],[data-via],[data-dimenticata],[data-accesso],[data-prenota-fascia],[data-conferma],[data-installa],[data-backup],[data-copia-script]');
+  const el = e.target.closest('[data-demo],[data-esci],[data-giorno],[data-prenota],[data-blocca],[data-cancella],[data-fatto],[data-modifica],[data-giro],[data-ricevuti],[data-apri-ricevuto],[data-scarta-ricevuto],[data-email-negozi],[data-chiudi],[data-vai],[data-apri],[data-vista],[data-password],[data-nuove],[data-nuova],[data-viste],[data-blocca-giorno],[data-sblocca-giorno],[data-modo],[data-via],[data-dimenticata],[data-accesso],[data-prenota-fascia],[data-conferma],[data-installa],[data-backup],[data-copia-script],[data-chiama],[data-copia-numero]');
   if (!el) return;
   const d = el.dataset;
   const voce = id => dati.voci.find(p => p.id === id);
@@ -620,6 +636,11 @@ document.addEventListener('click', async e => {
   }
   if ('emailNegozi' in d) { chiudiMenu(); return moduloEmailNegozi(); }
   if ('backup' in d) { chiudiMenu(); return moduloBackup(); }
+  if ('chiama' in d) return finestraChiama(d.chiama, d.nome);
+  if ('copiaNumero' in d) {
+    try { await navigator.clipboard.writeText(d.copiaNumero); avviso('Numero copiato'); } catch (e) { avviso('Non riesco a copiarlo: ' + d.copiaNumero); }
+    return;
+  }
   if ('copiaScript' in d) return prova(copiaScript);
   if ('installa' in d) {
     chiudiMenu();
@@ -696,6 +717,10 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => {
   // la durata si sceglie solo con un orario preciso
   if (e.target.name === 'quando') e.target.form.querySelector('.solo-preciso').hidden = !!L.FASCE[e.target.value];
+  if (e.target.name === 'articolo' && e.target.form.id === 'modulo') {
+    const tv = e.target.value === 'TV', c = e.target.form.querySelector('.solo-tv');
+    c.hidden = !tv; if (tv) c.querySelector('input').focus();
+  }
   if (e.target.name === 'comune' && e.target.form.id === 'modulo') {
     const f = e.target.form, a = e.target.value === ALTRO;
     f.querySelector('.solo-altro').hidden = !a; f.comune_altro.required = a;
@@ -743,7 +768,9 @@ document.addEventListener('submit', async e => {
   let ok;
   if (f.id === 'modulo') {
     const prima = dati.voci.find(x => x.id === f.dataset.id);
-    const { quando, durata, comune_altro, ...resto } = v;
+    const { quando, durata, comune_altro, pollici, ...resto } = v;
+    resto.pollici = resto.articolo === 'TV' && Number(pollici) > 0 ? Math.round(Number(pollici)) : null;
+    resto.doppia = 'doppia' in v; resto.montaggio = 'montaggio' in v;
     resto.comune = comuneNoto(comuneForm(f));
     if (!resto.comune) return avviso('Scrivi il nome del comune.');
     if (resto.telefono.replace(/\D/g, '').length < 6) return avviso('Il numero di telefono è obbligatorio.');

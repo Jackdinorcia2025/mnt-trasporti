@@ -94,7 +94,9 @@ function descrizione(p) {
     ['Cliente', p.nome],
     ['Telefono', p.telefono],
     ['Indirizzo', [p.indirizzo, p.comune].filter(Boolean).join(', ')],
-    ['Articolo', p.articolo],
+    ['Articolo', p.articolo + (p.pollici ? ' ' + p.pollici + '"' : '')],
+    ['Doppia (2 pezzi)', p.doppia ? 'Sì' : ''],
+    ['Montaggio a incasso', p.montaggio ? 'Sì' : ''],
     ['Ritiro usato', p.ritiro ? 'Sì' : ''],
     ['Incasso alla consegna', p.incasso],
     ['Fascia', p.fascia ? NOMI_FASCIA[p.fascia] + (p.confermata ? ' (orario confermato)' : ' (orario da confermare)') : ''],
@@ -124,7 +126,7 @@ function calendario() {
   return cal;
 }
 
-const COLONNE = ['giorno', 'ora', 'durata', 'negozio', 'nome', 'telefono', 'indirizzo', 'comune', 'articolo', 'ritiro', 'incasso',
+const COLONNE = ['giorno', 'ora', 'durata', 'negozio', 'nome', 'telefono', 'indirizzo', 'comune', 'articolo', 'pollici', 'doppia', 'montaggio', 'ritiro', 'incasso',
   'note', 'preferenza', 'fascia', 'confermata', 'fatto', 'blocco', 'creata_il', 'id'];
 
 function salvaFoglio(tutte) {
