@@ -24,7 +24,7 @@ try { vista = localStorage.getItem('consegne:vista') || ''; } catch (e) {}
 const vistaAttuale = () => vista || (!admin() && pc.matches ? 'settimana' : 'giorno');
 function cambiaVista(v) { vista = v; try { localStorage.setItem('consegne:vista', v); } catch (e) {} }
 // prenotazioni dei negozi arrivate dopo l'ultima volta che il titolare le ha segnate come viste
-let nuove = [];
+let nuove = [], ricevuti = [], ricevutoId = null, perCliente = null;
 const chiaveViste = () => 'consegne:viste:' + io.id;
 function vistoFino() {
   let v = null;
@@ -57,19 +57,20 @@ function avviso(t) {
 async function prova(fn) { try { await fn(); return true; } catch (e) { avviso(e.message); return false; } }
 
 function apri(html) { document.body.append($('#toast')); const d = $('#foglio'); d.innerHTML = html; if (!d.open) d.showModal(); }
-function chiudi() { $('#foglio').close(); }
+function chiudi() { ricevutoId = null; perCliente = null; $('#foglio').close(); }
 
 async function carica(silenzioso) {
-  const prima = JSON.stringify([sett, nuove, DB.offline()]);
+  const prima = JSON.stringify([sett, nuove, ricevuti, DB.offline()]);
   await prova(async () => {
     const giorni = Array.from({ length: 6 }, (_, i) => piu(lunedi(giorno), i));
     const letti = await Promise.all(giorni.map(g => DB.giorno(g)));
     sett = Object.fromEntries(giorni.map((g, i) => [g, letti[i]]));
     dati = sett[giorno];
     nuove = admin() ? (await DB.nuove(vistoFino())).filter(n => !aperte().includes(n.id)) : [];
+    ricevuti = admin() ? await DB.ricevuti() : [];
   });
   // il controllo periodico ridisegna solo se è cambiato qualcosa
-  if (!silenzioso || JSON.stringify([sett, nuove, DB.offline()]) !== prima) disegna();
+  if (!silenzioso || JSON.stringify([sett, nuove, ricevuti, DB.offline()]) !== prima) disegna();
 }
 
 function accesso() {
@@ -196,7 +197,7 @@ function settimana() {
       const td = `<td class="${g === oggi() ? 'col-oggi' : ''}${g < oggi() ? ' passato' : ''}">`;
       if (!L.ore(g).includes(h)) return `<td class="chiusa fuori ${g === oggi() ? 'col-oggi' : ''}"></td>`;
       if (mia) return `${td}<button class="mia ${admin() ? colore(mia.cliente_id) : 'c-mio'}${daDef(mia)} ${mia.blocco ? 'bloccata' : ''} ${mia.fatto ? 'fatto' : ''} ${nuova(mia.id) ? 'da-vedere' : ''}" data-apri="${mia.id}" data-g="${g}">
-        <strong>${nuova(mia.id) ? '● ' : ''}${esc(mia.blocco ? 'Bloccato' : mia.nome)}</strong><span>${esc(mia.fascia && !mia.confermata ? L.NOMI[mia.fascia] : mia.indirizzo)}</span></button></td>`;
+        <strong>${nuova(mia.id) ? '● ' : ''}${esc(mia.blocco ? 'Bloccato' : mia.nome)}</strong>${admin() && !mia.blocco ? `<em class="neg">${esc(nomeNegozio(mia.cliente_id))}</em>` : ''}<span>${esc(mia.fascia && !mia.confermata ? L.NOMI[mia.fascia] : mia.indirizzo)}</span></button></td>`;
       if (admin() && sett[g].occupate.includes(h)) return `<td class="chiusa ${g === oggi() ? 'col-oggi' : ''}"></td>`;
       if (!admin()) {
         // degli altri negozi si sa solo che l'ora è occupata: nessun nome, nessun indirizzo
@@ -274,7 +275,7 @@ function contenutoGiro() {
   }
   const daConfermare = giroModo !== 'orario' && t.some(L.mobile);
   return `${scelte}<p class="sub">${nota}</p>
-    <ol class="giro">${t.map(p => `<li class="${colore(p.cliente_id)}${daDef(p)}"><b>${fascia(orari[p.id] ?? p.ora, p.durata)}</b><span><strong>${esc(p.nome)}</strong>${esc(p.indirizzo)}, ${esc(p.comune)}
+    <ol class="giro">${t.map(p => `<li class="${colore(p.cliente_id)}${daDef(p)}"><b>${fascia(orari[p.id] ?? p.ora, p.durata)}</b><span><strong>${esc(p.nome)}</strong><em class="neg">${esc(nomeNegozio(p.cliente_id))}</em>${esc(p.indirizzo)}, ${esc(p.comune)}
       ${L.mobile(p) ? `<em class="sub">${L.NOMI[p.fascia]}, da confermare</em>` : ''}
       ${giroModo !== 'orario' && !(p.lat && p.lon) ? '<em class="warn">Posizione non trovata: distanza non calcolata</em>' : ''}</span></li>`).join('')}</ol>
     ${daConfermare ? '<button type="button" class="btn primary" data-conferma>Conferma orari</button>' : ''}
@@ -301,6 +302,7 @@ function menuUtente() {
   return `<details class="menu"><summary aria-label="Menu di ${esc(io.nome)}"><span class="avatar" aria-hidden="true">${esc(io.nome.trim().charAt(0).toUpperCase())}</span><span class="chi">${esc(io.nome)}</span></summary>
     <div class="voci"><div class="intesta"><strong>${esc(io.nome)}</strong><span>${admin() ? 'Titolare' : 'Negozio'}</span></div>
       ${puoInstallare() ? '<button data-installa>Installa l\'app</button>' : ''}
+      ${admin() ? '<button data-email-negozi>Email dei negozi</button>' : ''}
       <button data-password>Cambia password</button>
       <button data-esci>Esci</button></div></details>`;
 }
@@ -333,6 +335,7 @@ function disegna() {
         <label class="btn">Carica Excel<input type="file" id="excel" accept=".xlsx,.xls,.csv" class="nascosto"></label>
         ${admin() && !vistaSett ? '<button class="btn primary solo-stretto" data-giro>Giro del giorno</button>' : ''}
         ${nuove.length ? `<button class="btn avvisi" data-nuove>Nuove: ${nuove.length}</button>` : ''}
+        ${ricevuti.length ? `<button class="btn avvisi" data-ricevuti>Excel email: ${ricevuti.length}</button>` : ''}
         ${menuUtente()}</div>
     </header>
     ${bannerRete()}
@@ -434,8 +437,38 @@ async function conPosizione(p, prima) {
 
 function elencoNuove() {
   apri(`<div><h2>Nuove prenotazioni</h2>
-    ${nuove.map(n => `<button class="btn riga-nuova" data-nuova="${n.giorno}" data-quale="${n.id}">${esc(umano(n.giorno))}, ${fascia(n.ora, n.durata)}: ${esc(n.nome)}</button>`).join('')}
+    ${nuove.map(n => `<button class="btn riga-nuova" data-nuova="${n.giorno}" data-quale="${n.id}">${esc(umano(n.giorno))}, ${fascia(n.ora, n.durata)}: ${esc(n.nome)} <small>· ${esc(nomeNegozio(n.cliente_id))}</small></button>`).join('')}
     <button class="btn primary" data-viste>Segna tutte come viste</button><button class="btn" data-chiudi>Chiudi</button></div>`);
+}
+
+/* ---------- Excel ricevuti per email ---------- */
+const nomeNegozio = id => (clienti.find(c => c.id === id) || {}).nome || 'Mittente sconosciuto';
+function elencoRicevuti() {
+  apri(`<div><h2>Excel ricevuti via email</h2>
+    ${ricevuti.length ? ricevuti.map(r => `<div class="riga-ric"><button class="btn riga-nuova" data-apri-ricevuto="${r.id}">${esc(nomeNegozio(r.cliente_id))}: ${esc(r.nome_file)}<small> · ${esc(new Date(r.ricevuto_il).toLocaleString('it-IT', { weekday: 'short', hour: '2-digit', minute: '2-digit' }))}</small></button>
+      <button class="testo" data-scarta-ricevuto="${r.id}">Scarta</button></div>`).join('') : '<p>Nessun Excel da controllare.</p>'}
+    <p class="sub">Aprendo un file vedi l'anteprima: nulla viene prenotato finché non premi Prenota.</p>
+    <button class="btn" data-chiudi>Chiudi</button></div>`);
+}
+async function apriRicevuto(id) {
+  const r = ricevuti.find(x => x.id === id);
+  await prova(async () => {
+    const b64 = await DB.ricevutoDati(id);
+    if (!b64) throw new Error('Il file non è più disponibile.');
+    const wb = XLSX.read(b64, { type: 'base64' });
+    ricevutoId = id; perCliente = r && r.cliente_id;
+    await analizza(wb);
+  });
+}
+async function moduloEmailNegozi() {
+  apri(`<form id="emailnegozi"><h2>Email dei negozi</h2>
+    <p class="sub">Scrivi l'indirizzo da cui ogni negozio ti manda l'Excel. Gli Excel da altri indirizzi vengono ignorati.</p>
+    ${negozi().map(c => `<label>${esc(c.nome)}<input type="email" name="e_${c.id}" value="${esc(c.email_ordini || '')}" placeholder="email del negozio" autocomplete="off" maxlength="120"></label>`).join('') || '<p>Non ci sono ancora negozi.</p>'}
+    <label>Codice per lo script della posta (privato)<input id="codice" readonly value="…"></label>
+    <p class="sub">Come attivare la lettura della posta: file GUIDA-EMAIL.md.</p>
+    <button class="btn primary">Salva</button><button type="button" class="btn" data-chiudi>Chiudi</button></form>`);
+  try { $('#codice').value = await DB.codiceEmail(); }
+  catch (e) { $('#codice').value = 'Prima lancia aggiornamento-email.sql su Supabase'; }
 }
 
 function moduloPassword() {
@@ -451,8 +484,12 @@ function moduloPassword() {
 let bozza = null;
 async function leggiExcel(file) {
   if (DB.offline()) return avviso('Sei senza rete: per caricare un Excel serve la connessione.');
-  await prova(async () => {
-    const wb = XLSX.read(await file.arrayBuffer());
+  ricevutoId = null; perCliente = null;
+  await prova(async () => analizza(XLSX.read(await file.arrayBuffer())));
+}
+
+async function analizza(wb) {
+  {
     const righe = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true });
     const { giorno: g, voci } = L.leggiFoglio(righe);
     if (!voci.length) throw new Error('Nel file non ci sono righe con nome e indirizzo.');
@@ -463,7 +500,7 @@ async function leggiExcel(file) {
     bozza = L.assegna(voci.map(v => ({ ...v, fascia: L.fasciaDaTesto(v.preferenza) })), dati.occupate, giorno)
       .map(r => ({ ...r, quando: r.fascia || (r.ora === null ? '' : r.ora) }));
     anteprima(!g);
-  });
+  }
 }
 
 const telOk = t => String(t || '').replace(/\D/g, '').length >= 6;
@@ -471,7 +508,7 @@ function anteprima(senzaData) {
   const occ = new Set(dati.occupate);
   apri(`<form id="importa"><h2>Controlla: ${esc(umano(giorno))}</h2>
     ${senzaData ? '<p class="warn">Nel file non ho trovato la data: uso il giorno selezionato.</p>' : ''}
-    ${admin() ? `<label>Per conto di<select name="cliente">${clienti.map(c => `<option value="${c.id}" ${c.id === io.id ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></label>` : ''}
+    ${admin() ? `<label>Per conto di<select name="cliente">${clienti.map(c => `<option value="${c.id}" ${c.id === (perCliente || io.id) ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></label>` : ''}
     ${bozza.map((r, i) => `<fieldset><strong>${esc(r.nome)}</strong><div>${esc(r.indirizzo)}</div>
       <div class="sub">Richiesto: ${esc(r.preferenza || 'qualsiasi')}</div>
       ${L.avvisi(r).length ? `<div class="warn">⚠ ${esc(L.avvisi(r).join(', '))}</div>` : ''}
@@ -524,13 +561,21 @@ document.addEventListener('click', e => {
 });
 
 document.addEventListener('click', async e => {
-  const el = e.target.closest('[data-demo],[data-esci],[data-giorno],[data-prenota],[data-blocca],[data-cancella],[data-fatto],[data-modifica],[data-giro],[data-chiudi],[data-vai],[data-apri],[data-vista],[data-password],[data-nuove],[data-nuova],[data-viste],[data-blocca-giorno],[data-sblocca-giorno],[data-modo],[data-via],[data-dimenticata],[data-accesso],[data-prenota-fascia],[data-conferma],[data-installa]');
+  const el = e.target.closest('[data-demo],[data-esci],[data-giorno],[data-prenota],[data-blocca],[data-cancella],[data-fatto],[data-modifica],[data-giro],[data-ricevuti],[data-apri-ricevuto],[data-scarta-ricevuto],[data-email-negozi],[data-chiudi],[data-vai],[data-apri],[data-vista],[data-password],[data-nuove],[data-nuova],[data-viste],[data-blocca-giorno],[data-sblocca-giorno],[data-modo],[data-via],[data-dimenticata],[data-accesso],[data-prenota-fascia],[data-conferma],[data-installa]');
   if (!el) return;
   const d = el.dataset;
   const voce = id => dati.voci.find(p => p.id === id);
   if ('demo' in d) return entrato(await DB.entra(d.demo));
   if ('esci' in d) { await DB.esci(); return entrato(null); }
   if ('chiudi' in d) return chiudi();
+  if ('ricevuti' in d) return elencoRicevuti();
+  if ('apriRicevuto' in d) return apriRicevuto(d.apriRicevuto);
+  if ('scartaRicevuto' in d) {
+    if (!confirm('Scartare questo Excel? Il file verrà cancellato.')) return;
+    await prova(() => DB.segnaRicevuto(d.scartaRicevuto, 'scartato'));
+    await carica(true); return elencoRicevuti();
+  }
+  if ('emailNegozi' in d) { chiudiMenu(); return moduloEmailNegozi(); }
   if ('installa' in d) {
     chiudiMenu();
     if (invitoInstalla) { invitoInstalla.prompt(); invitoInstalla = null; return; }
@@ -639,6 +684,13 @@ document.addEventListener('submit', async e => {
     if (await prova(() => DB.password(v.attuale, v.nuova))) { chiudi(); avviso('Password cambiata'); }
     return;
   }
+  if (f.id === 'emailnegozi') {
+    const cambiati = negozi().filter(c => (v['e_' + c.id] || '').trim().toLowerCase() !== (c.email_ordini || ''));
+    if (await prova(async () => { for (const c of cambiati) await DB.impostaEmail(c.id, v['e_' + c.id]); })) {
+      clienti = await DB.clienti(); chiudi(); avviso('Email salvate');
+    }
+    return;
+  }
   let ok;
   if (f.id === 'modulo') {
     const prima = dati.voci.find(x => x.id === f.dataset.id);
@@ -655,7 +707,9 @@ document.addEventListener('submit', async e => {
     const senza = lista.find(r => !telOk(r.telefono));
     if (senza) return avviso('Manca il telefono di ' + senza.nome + ': scrivilo, oppure scegli "Non importare".');
     if (!lista.length) return avviso('Nessuna riga selezionata.');
+    const rid = ricevutoId;
     ok = await prova(() => DB.aggiungi(lista)); // tutto o niente
+    if (ok && rid) await prova(() => DB.segnaRicevuto(rid, 'importato'));
   }
   if (ok) { chiudi(); avviso('Salvato'); }
   carica();

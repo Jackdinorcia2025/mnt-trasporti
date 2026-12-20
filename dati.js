@@ -63,6 +63,15 @@
       },
       recupero: () => false,
       offline: () => false, ultimo: () => null,
+      async ricevuti() { return JSON.parse(localStorage.getItem('consegne:demo:ricevuti') || '[]').filter(r => r.stato === 'nuovo').map(({ dati, ...r }) => r); },
+      async ricevutoDati(id) { return (JSON.parse(localStorage.getItem('consegne:demo:ricevuti') || '[]').find(r => r.id === id) || {}).dati || null; },
+      async segnaRicevuto(id, stato) {
+        const l = JSON.parse(localStorage.getItem('consegne:demo:ricevuti') || '[]');
+        l.forEach(r => { if (r.id === id) { r.stato = stato; r.dati = null; } });
+        localStorage.setItem('consegne:demo:ricevuti', JSON.stringify(l));
+      },
+      async impostaEmail(id, email) { const u = utenti.find(x => x.id === id); if (u) u.email_ordini = String(email || '').trim().toLowerCase() || null; },
+      async codiceEmail() { return 'codice-demo-0000'; },
       async recupera() { throw new Error('In demo non si inviano email.'); },
       async nuovaPassword() {},
       async password() { throw new Error('In demo la password non si può cambiare.'); },
@@ -159,6 +168,15 @@
             .gt('creata_il', dopo).order('creata_il'));
         } catch (e) { if (manca(e)) return []; throw e; }
       },
+      // Excel arrivati per email (solo titolare)
+      async ricevuti() {
+        try { return ok(await sb.from('excel_ricevuti').select('id,ricevuto_il,mittente,cliente_id,nome_file,stato').eq('stato', 'nuovo').order('ricevuto_il')); }
+        catch (e) { return []; }
+      },
+      async ricevutoDati(id) { return ok(await sb.rpc('excel_dati', { id_: id })); },
+      async segnaRicevuto(id, stato) { return scrittura(async () => ok(await sb.rpc('segna_excel', { id_: id, nuovo: stato }))); },
+      async impostaEmail(cliente, email) { return scrittura(async () => ok(await sb.rpc('imposta_email_ordini', { cliente, email }))); },
+      async codiceEmail(rigenera) { return ok(await sb.rpc('codice_email', { rigenera: !!rigenera })); },
       recupero: () => recupero,
       async recupera(email) {
         ok(await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }));
