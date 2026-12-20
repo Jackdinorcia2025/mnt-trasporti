@@ -71,3 +71,9 @@ Ad ogni aggiornamento va caricato anche **versione.json** (cambia il numero dent
 
 ## Festività
 Capodanno (1 gen), Epifania (6 gen), Natale (25 dic) e Santo Stefano (26 dic) sono chiusi: nessuno slot, e l'app salta quei giorni. Lanciare **aggiornamento-festivi.sql** su Supabase (dopo aggiornamento-orari.sql). Per aggiungere altre feste: elenco `FESTIVI` in logica.js e lista nel file SQL.
+
+## Copia di sicurezza su Google Calendar
+1. Su Supabase lancia `aggiornamento-backup.sql` (dopo `aggiornamento-email.sql`).
+2. Nell'app, da titolare: menu > **Copia su Google Calendar**. Scrivi l'account Google del titolare e segui i 4 passaggi.
+3. Lo script (`backup-calendario.gs`) gira ogni 10 minuti nell'account del titolare: calendario "MNT Consegne" e foglio "MNT Consegne - copia di sicurezza" (una copia al giorno, ultime 30).
+   Se spariscono molte consegne insieme non cancella nulla. Lo stato si vede nella stessa schermata dell'app.

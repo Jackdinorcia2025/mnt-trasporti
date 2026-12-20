@@ -47,7 +47,7 @@ function segnaAperta(id) {
 }
 // ogni negozio ha un colore fisso nella vista del titolare
 const negozi = () => clienti.filter(c => c.ruolo === 'cliente');
-const colore = id => { const i = negozi().findIndex(c => c.id === id); return i < 0 ? 'c-mio' : 'c' + (i % 5); };
+const colore = id => { const i = negozi().findIndex(c => c.id === id); return i < 0 ? 'c-mio' : 'c' + (i % 10); };
 const admin = () => io && io.ruolo === 'admin';
 
 function avviso(t) {
@@ -302,7 +302,7 @@ function menuUtente() {
   return `<details class="menu"><summary aria-label="Menu di ${esc(io.nome)}"><span class="avatar" aria-hidden="true">${esc(io.nome.trim().charAt(0).toUpperCase())}</span><span class="chi">${esc(io.nome)}</span></summary>
     <div class="voci"><div class="intesta"><strong>${esc(io.nome)}</strong><span>${admin() ? 'Titolare' : 'Negozio'}</span></div>
       ${puoInstallare() ? '<button data-installa>Installa l\'app</button>' : ''}
-      ${admin() ? '<button data-email-negozi>Email dei negozi</button>' : ''}
+      ${admin() ? '<button data-email-negozi>Email dei negozi</button><button data-backup>Copia su Google Calendar</button>' : ''}
       <button data-password>Cambia password</button>
       <button data-esci>Esci</button></div></details>`;
 }
@@ -471,6 +471,49 @@ async function moduloEmailNegozi() {
   catch (e) { $('#codice').value = 'Prima lancia aggiornamento-email.sql su Supabase'; }
 }
 
+// copia di sicurezza: uno script nell'account Google del titolare copia le consegne nel suo calendario e in un foglio
+let statoBackup = null, testoScript = '';
+async function moduloBackup() {
+  try {
+    statoBackup = await DB.backupStato();
+    testoScript = (await (await fetch('backup-calendario.gs', { cache: 'no-store' })).text()).replace('__CODICE__', statoBackup.codice);
+  }
+  catch (e) { return avviso('Prima lancia aggiornamento-backup.sql su Supabase.'); }
+  const email = statoBackup.email || '';
+  let u = null; try { u = statoBackup.ultimo && JSON.parse(statoBackup.ultimo); } catch (e) {}
+  let info = {}; try { info = u && u.info ? JSON.parse(u.info) : {}; } catch (e) {}
+  const vecchia = u && Date.now() - new Date(u.quando) > 30 * 60000;
+  const stato = !u ? '<p class="warn">Non ancora attiva: segui i passaggi qui sotto.</p>'
+    : `<p class="${vecchia ? 'warn' : 'ok-box'}">${vecchia ? '⚠ Ultima copia' : '✓ Attiva. Ultima copia'}: ${esc(new Date(u.quando).toLocaleString('it-IT', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}
+       · ${esc(String(info.consegne ?? '?'))} consegne · account ${esc(u.account)}
+       ${email && u.account && u.account.toLowerCase() !== email ? `<br>⚠ Lo script gira su ${esc(u.account)}, non su ${esc(email)}.` : ''}
+       ${info.frenato ? '<br>⚠ All\'ultimo giro sono sparite molte consegne insieme: il calendario non è stato toccato.' : ''}
+       ${vecchia ? '<br>Lo script non ha girato nell\'ultima mezz\'ora: controlla su script.google.com.' : ''}</p>`;
+  const conAccount = url => email ? url + (url.includes('?') ? '&' : '?') + 'authuser=' + encodeURIComponent(email) : url;
+  apri(`<form id="backup"><h2>Copia su Google Calendar</h2>
+    <p class="sub">Ogni 10 minuti tutte le consegne (cliente, negozio, indirizzo, telefono, articolo, incasso, note) vengono copiate nel calendario <b>MNT Consegne</b> e in un foglio Google, con una copia fissa al giorno. Se l'app si guasta, i dati restano lì.</p>
+    ${stato}
+    <label>Account Google del titolare<input type="email" name="email" value="${esc(email)}" placeholder="nome@gmail.com" required maxlength="120" autocomplete="email"></label>
+    <button class="btn primary">Salva</button>
+    ${email ? `<ol class="passi">
+      <li><button type="button" class="btn" data-copia-script>1. Copia lo script</button></li>
+      <li><a class="btn" target="_blank" rel="noopener" href="${esc(conAccount('https://script.google.com/home/projects/create'))}">2. Apri Google Script</a>
+        <span class="sub">Controlla che in alto a destra ci sia ${esc(email)}. Se non si apre un progetto nuovo, premi «Nuovo progetto». Cancella il testo che c'è e incolla (Ctrl+V), poi salva.</span></li>
+      <li><span class="sub">3. In alto scegli la funzione <b>attiva</b> e premi <b>Esegui</b>. Google chiede i permessi: scegli l'account, «Avanzate», «Vai a… (non sicuro)», <b>Consenti</b>. È normale: lo script è tuo.</span></li>
+      <li><span class="sub">4. Fatto. Riapri questa schermata: deve dire «Attiva».</span></li></ol>
+      <a class="btn" target="_blank" rel="noopener" href="${esc(conAccount('https://calendar.google.com/calendar/r'))}">Apri Google Calendar</a>` : '<p class="sub">Scrivi l\'indirizzo e premi Salva per vedere i passaggi.</p>'}
+    <button type="button" class="btn" data-chiudi>Chiudi</button></form>`);
+}
+async function copiaScript() {
+  const testo = testoScript;
+  try { await navigator.clipboard.writeText(testo); avviso('Script copiato: ora aprilo su Google Script e incollalo.'); }
+  catch (e) {
+    apri(`<div><h2>Copia lo script</h2><p class="sub">Seleziona tutto il testo (Ctrl+A) e copialo (Ctrl+C).</p>
+      <textarea class="script" readonly>${esc(testo)}</textarea><button class="btn" data-backup>Indietro</button></div>`);
+    $('textarea.script').select();
+  }
+}
+
 function moduloPassword() {
   const campo = (n, t, auto) => `<label>${t}<input type="password" name="${n}" autocomplete="${auto}" required ${n === 'attuale' ? '' : 'minlength="8"'}></label>`;
   apri(`<form id="password"><h2>Cambia password</h2>
@@ -561,7 +604,7 @@ document.addEventListener('click', e => {
 });
 
 document.addEventListener('click', async e => {
-  const el = e.target.closest('[data-demo],[data-esci],[data-giorno],[data-prenota],[data-blocca],[data-cancella],[data-fatto],[data-modifica],[data-giro],[data-ricevuti],[data-apri-ricevuto],[data-scarta-ricevuto],[data-email-negozi],[data-chiudi],[data-vai],[data-apri],[data-vista],[data-password],[data-nuove],[data-nuova],[data-viste],[data-blocca-giorno],[data-sblocca-giorno],[data-modo],[data-via],[data-dimenticata],[data-accesso],[data-prenota-fascia],[data-conferma],[data-installa]');
+  const el = e.target.closest('[data-demo],[data-esci],[data-giorno],[data-prenota],[data-blocca],[data-cancella],[data-fatto],[data-modifica],[data-giro],[data-ricevuti],[data-apri-ricevuto],[data-scarta-ricevuto],[data-email-negozi],[data-chiudi],[data-vai],[data-apri],[data-vista],[data-password],[data-nuove],[data-nuova],[data-viste],[data-blocca-giorno],[data-sblocca-giorno],[data-modo],[data-via],[data-dimenticata],[data-accesso],[data-prenota-fascia],[data-conferma],[data-installa],[data-backup],[data-copia-script]');
   if (!el) return;
   const d = el.dataset;
   const voce = id => dati.voci.find(p => p.id === id);
@@ -576,6 +619,8 @@ document.addEventListener('click', async e => {
     await carica(true); return elencoRicevuti();
   }
   if ('emailNegozi' in d) { chiudiMenu(); return moduloEmailNegozi(); }
+  if ('backup' in d) { chiudiMenu(); return moduloBackup(); }
+  if ('copiaScript' in d) return prova(copiaScript);
   if ('installa' in d) {
     chiudiMenu();
     if (invitoInstalla) { invitoInstalla.prompt(); invitoInstalla = null; return; }
@@ -682,6 +727,10 @@ document.addEventListener('submit', async e => {
   if (f.id === 'password') {
     if (v.nuova !== v.ripeti) return avviso('Le due nuove password non coincidono.');
     if (await prova(() => DB.password(v.attuale, v.nuova))) { chiudi(); avviso('Password cambiata'); }
+    return;
+  }
+  if (f.id === 'backup') {
+    if (await prova(() => DB.backupStato(v.email.trim()))) { avviso('Indirizzo salvato'); return moduloBackup(); }
     return;
   }
   if (f.id === 'emailnegozi') {

@@ -72,6 +72,10 @@
       },
       async impostaEmail(id, email) { const u = utenti.find(x => x.id === id); if (u) u.email_ordini = String(email || '').trim().toLowerCase() || null; },
       async codiceEmail() { return 'codice-demo-0000'; },
+      async backupStato(email) {
+        if (email !== undefined) localStorage.setItem('consegne:demo:backup', email.toLowerCase());
+        return { email: localStorage.getItem('consegne:demo:backup') || '', codice: 'codice-demo-backup', ultimo: null };
+      },
       async recupera() { throw new Error('In demo non si inviano email.'); },
       async nuovaPassword() {},
       async password() { throw new Error('In demo la password non si può cambiare.'); },
@@ -177,6 +181,7 @@
       async segnaRicevuto(id, stato) { return scrittura(async () => ok(await sb.rpc('segna_excel', { id_: id, nuovo: stato }))); },
       async impostaEmail(cliente, email) { return scrittura(async () => ok(await sb.rpc('imposta_email_ordini', { cliente, email }))); },
       async codiceEmail(rigenera) { return ok(await sb.rpc('codice_email', { rigenera: !!rigenera })); },
+      async backupStato(email) { return ok(await sb.rpc('backup_stato', email === undefined ? {} : { email })); },
       recupero: () => recupero,
       async recupera(email) {
         ok(await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }));
