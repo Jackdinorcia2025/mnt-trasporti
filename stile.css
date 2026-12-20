@@ -298,3 +298,4 @@ textarea.script{width:100%;height:50vh;font:12px/1.4 ui-monospace,Consolas,monos
 button.mini{font:inherit;cursor:pointer}
 .chiama .btn svg{width:18px;height:18px;flex:none;margin-right:8px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .dettagli .doppia{background:#FDE7D7;color:#8A3A0C}.dettagli .montaggio{background:#EDE4F7;color:#4E2A7A}
+.solo-doppia{display:grid;gap:10px;padding:10px 12px;border-left:3px solid #F3B486;background:#FFF7F1;border-radius:8px}

@@ -22,7 +22,7 @@ begin
   end if;
   return coalesce((select json_agg(r order by r.giorno, r.ora) from (
     select p.id, p.giorno, p.ora, p.durata, p.blocco, p.nome, p.indirizzo, p.comune, p.telefono, p.articolo,
-           p.ritiro, p.doppia, p.montaggio, p.pollici, p.incasso, p.note, p.preferenza, p.fascia, p.confermata, p.fatto, p.creata_il,
+           p.ritiro, p.doppia, p.articolo2, p.pollici2, p.montaggio, p.pollici, p.incasso, p.note, p.preferenza, p.fascia, p.confermata, p.fatto, p.creata_il,
            coalesce(c.nome, '') as negozio
     from public.prenotazioni p left join public.profili c on c.id = p.cliente_id) r), '[]'::json);
 end $$;

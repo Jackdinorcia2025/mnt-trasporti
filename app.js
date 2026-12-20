@@ -137,7 +137,7 @@ function scheda(p) {
   const av = L.avvisi(p);
   if (p.blocco) return `<div class="slot blocco">${orario(p)}<div>Non disponibile</div>
     <button class="mini" data-cancella="${p.id}">Sblocca</button></div>`;
-  const dettagli = [p.fascia && ['fascia', L.NOMI[p.fascia] + (p.confermata ? ', orario confermato' : ', orario da confermare')], p.articolo && ['', p.articolo + (p.pollici ? ' ' + p.pollici + '"' : '')], p.doppia && ['doppia', 'Doppia (2 pezzi)'], p.montaggio && ['montaggio', 'Montaggio a incasso'], p.ritiro && ['ritiro', 'Ritiro usato'],
+  const dettagli = [p.fascia && ['fascia', L.NOMI[p.fascia] + (p.confermata ? ', orario confermato' : ', orario da confermare')], p.articolo && ['', p.articolo + (p.pollici ? ' ' + p.pollici + '"' : '')], p.doppia && p.articolo2 && ['', p.articolo2 + (p.pollici2 ? ' ' + p.pollici2 + '"' : '')], p.doppia && ['doppia', 'Doppia (2 pezzi)'], p.montaggio && ['montaggio', 'Montaggio a incasso'], p.ritiro && ['ritiro', 'Ritiro usato'],
     conIncasso(p.incasso) && ['incasso', /^s[iì]$/i.test(p.incasso) ? 'Incasso alla consegna' : 'Incasso: ' + p.incasso],
     p.preferenza && ['', 'Richiesto: ' + p.preferenza]].filter(Boolean);
   return `<div class="slot presa ${admin() ? colore(p.cliente_id) : 'c-mio'}${daDef(p)} ${p.fatto ? 'fatto' : ''}" data-id="${p.id}">${orario(p)}
@@ -401,6 +401,12 @@ function modulo(ora, p) {
     </select></label>
     <label class="solo-tv" ${v.articolo === 'TV' ? '' : 'hidden'}>Pollici TV<input type="number" name="pollici" min="10" max="120" step="1" inputmode="numeric" value="${esc(v.pollici || '')}" placeholder="es. 55"></label>
     <label class="check"><input type="checkbox" name="doppia" ${v.doppia ? 'checked' : ''}> Doppia (2 pezzi)</label>
+    <div class="solo-doppia" ${v.doppia ? '' : 'hidden'}>
+      <label>Secondo articolo<select name="articolo2"><option value="">Scegli…</option>
+        ${[...(v.articolo2 && !ARTICOLI.includes(v.articolo2) ? [v.articolo2] : []), ...ARTICOLI].map(a => `<option value="${esc(a)}" ${a === v.articolo2 ? 'selected' : ''}>${esc(a)}</option>`).join('')}
+      </select></label>
+      <label class="solo-tv2" ${v.articolo2 === 'TV' ? '' : 'hidden'}>Pollici TV (secondo articolo)<input type="number" name="pollici2" min="10" max="120" step="1" inputmode="numeric" value="${esc(v.pollici2 || '')}" placeholder="es. 55"></label>
+    </div>
     <label class="check"><input type="checkbox" name="montaggio" ${v.montaggio ? 'checked' : ''}> Montaggio a incasso</label>
     <label class="check"><input type="checkbox" name="ritiro" ${v.ritiro ? 'checked' : ''}> Ritiro dell'usato</label>
     <label class="check"><input type="checkbox" name="incasso" ${conIncasso(v.incasso) ? 'checked' : ''}> Incasso alla consegna</label>
@@ -717,6 +723,14 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => {
   // la durata si sceglie solo con un orario preciso
   if (e.target.name === 'quando') e.target.form.querySelector('.solo-preciso').hidden = !!L.FASCE[e.target.value];
+  if (e.target.name === 'doppia' && e.target.form.id === 'modulo') {
+    const c = e.target.form.querySelector('.solo-doppia'); c.hidden = !e.target.checked;
+    if (e.target.checked) c.querySelector('select').focus();
+  }
+  if (e.target.name === 'articolo2' && e.target.form.id === 'modulo') {
+    const tv = e.target.value === 'TV', c = e.target.form.querySelector('.solo-tv2');
+    c.hidden = !tv; if (tv) c.querySelector('input').focus();
+  }
   if (e.target.name === 'articolo' && e.target.form.id === 'modulo') {
     const tv = e.target.value === 'TV', c = e.target.form.querySelector('.solo-tv');
     c.hidden = !tv; if (tv) c.querySelector('input').focus();
@@ -768,9 +782,12 @@ document.addEventListener('submit', async e => {
   let ok;
   if (f.id === 'modulo') {
     const prima = dati.voci.find(x => x.id === f.dataset.id);
-    const { quando, durata, comune_altro, pollici, ...resto } = v;
-    resto.pollici = resto.articolo === 'TV' && Number(pollici) > 0 ? Math.round(Number(pollici)) : null;
+    const { quando, durata, comune_altro, pollici, pollici2, ...resto } = v;
+    const pol = (art, n) => art === 'TV' && Number(n) > 0 ? Math.round(Number(n)) : null;
+    resto.pollici = pol(resto.articolo, pollici);
     resto.doppia = 'doppia' in v; resto.montaggio = 'montaggio' in v;
+    resto.articolo2 = resto.doppia ? (v.articolo2 || '') : '';
+    resto.pollici2 = resto.doppia ? pol(resto.articolo2, pollici2) : null;
     resto.comune = comuneNoto(comuneForm(f));
     if (!resto.comune) return avviso('Scrivi il nome del comune.');
     if (resto.telefono.replace(/\D/g, '').length < 6) return avviso('Il numero di telefono è obbligatorio.');
