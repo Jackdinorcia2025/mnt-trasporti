@@ -15,6 +15,12 @@
     let io = null;
     const salva = () => { try { localStorage.setItem('consegne:demo', JSON.stringify(memoria)); } catch (e) {} };
     const ore = p => Array.from({ length: p.durata }, (_, i) => p.ora + i);
+    // posti in più aperti dal titolare ("giorno|ora")
+    const leggiExtra = () => { try { return JSON.parse(localStorage.getItem('consegne:demo:extra')) || []; } catch (e) { return []; } };
+    const extra = (g, h) => leggiExtra().includes(g + '|' + h);
+    const scriviExtra = l => localStorage.setItem('consegne:demo:extra', JSON.stringify(l));
+    // in un'ora con il posto in più ci stanno due consegne a orario preciso (non blocchi, non a fascia)
+    const doppiaOk = (g, h, lista) => lista.length === 2 && extra(g, h) && lista.every(p => !p.blocco && !L.mobile(p));
     // stesse regole del database: niente sovrapposizioni, le consegne a fascia si spostano
     const sistema = g => {
       const tutte = memoria.filter(p => p.giorno === g);
@@ -22,7 +28,10 @@
       const prese = tutte.flatMap(ore);
       const aperte = L.ore(g);
       if (tutte.some(p => !ore(p).every(h => aperte.includes(h)))) throw new Error('Questo orario non è disponibile.');
-      if (new Set(prese).size !== prese.length) throw new Error(OCCUPATO);
+      for (const h of new Set(prese)) {
+        const qui = tutte.filter(p => ore(p).includes(h));
+        if (qui.length > 1 && !doppiaOk(g, h, qui)) throw new Error(OCCUPATO);
+      }
     };
     // un orario preciso non può prendere l'ora tenuta da una consegna a fascia
     const telefonoOk = p => p.blocco || String(p.telefono || '').replace(/\D/g, '').length >= 6;
@@ -30,6 +39,7 @@
       if (!telefonoOk(p)) throw new Error('Il numero di telefono è obbligatorio.');
       if (p.fascia) return;
       const nuove = ore({ durata: 1, ...p });
+      if (nuove.length === 1 && extra(p.giorno, nuove[0])) return;
       if (memoria.some(x => x.id !== id && x.giorno === p.giorno && L.mobile(x) && ore(x).some(h => nuove.includes(h)))) throw new Error(OCCUPATO);
     };
     const tutto = (fai, giorni) => {
@@ -45,9 +55,14 @@
       async clienti() { return utenti; },
       async giorno(g) {
         const tutte = memoria.filter(p => p.giorno === g);
+        const righe = tutte.flatMap(p => ore(p).map(h => ({ ora: h, mobile: L.mobile(p) ? p.fascia : '', blocco: p.blocco })));
+        // un'ora con il posto in più ancora libero non risulta occupata
+        const stato = righe.filter(r => !(extra(g, r.ora) && righe.filter(x => x.ora === r.ora).length === 1 && !r.mobile && !r.blocco))
+          .map(({ ora, mobile }) => ({ ora, mobile }));
         return {
-          occupate: tutte.flatMap(ore),
-          stato: tutte.flatMap(p => ore(p).map(h => ({ ora: h, mobile: L.mobile(p) ? p.fascia : '' }))),
+          occupate: stato.map(r => r.ora),
+          stato,
+          extra: io.ruolo === 'admin' ? leggiExtra().filter(x => x.startsWith(g + '|')).map(x => Number(x.split('|')[1])) : [],
           voci: tutte.filter(p => io.ruolo === 'admin' || p.cliente_id === io.id).map(p => ({ ...p }))
         };
       },
@@ -89,7 +104,12 @@
         if (dopo.ora !== p.ora || dopo.durata !== p.durata || dopo.giorno !== p.giorno || (!dopo.fascia && p.fascia && !p.confermata)) controlla(dopo, id);
         tutto(() => Object.assign(p, campi), () => [p.giorno]);
       },
-      async cancella(id) { memoria = memoria.filter(p => p.id !== id); salva(); }
+      async cancella(id) { memoria = memoria.filter(p => p.id !== id); salva(); },
+      async apriPosto(g, h) { if (!extra(g, h)) scriviExtra([...leggiExtra(), g + '|' + h]); },
+      async chiudiPosto(g, h) {
+        if (memoria.filter(p => p.giorno === g && ore(p).includes(h)).length > 1) throw new Error('Il secondo posto è già prenotato: annulla prima quella consegna.');
+        scriviExtra(leggiExtra().filter(x => x !== g + '|' + h));
+      }
     };
   }
 
@@ -152,12 +172,14 @@
       },
       async giorno(g) {
         try {
-          const [voci, stato] = await Promise.all([
+          const [voci, stato, ex] = await Promise.all([
             sb.from('prenotazioni').select('*').eq('giorno', g).order('ora'),
-            sb.rpc('stato_giorno', { g })
+            sb.rpc('stato_giorno', { g }),
+            io && io.ruolo === 'admin' ? sb.from('posti_extra').select('ora').eq('giorno', g) : Promise.resolve({ data: [] })
           ]);
           const righe = ok(stato);
-          const r = { voci: ok(voci), stato: righe, occupate: righe.map(r => r.ora) };
+          // posti_extra manca finché non si lancia aggiornamento-posti.sql: l'app funziona lo stesso
+          const r = { voci: ok(voci), stato: righe, occupate: righe.map(r => r.ora), extra: ex.error ? [] : (ex.data || []).map(x => x.ora) };
           scrivi('g' + g, r); segna(true);
           return r;
         } catch (e) {
@@ -201,6 +223,8 @@
         return scrittura(async () => ok(await sb.from('prenotazioni').insert(lista)));
       },
       async modifica(id, campi) { return scrittura(async () => ok(await sb.from('prenotazioni').update(campi).eq('id', id))); },
+      async apriPosto(g, h) { return scrittura(async () => ok(await sb.from('posti_extra').insert({ giorno: g, ora: h }))); },
+      async chiudiPosto(g, h) { return scrittura(async () => ok(await sb.from('posti_extra').delete().eq('giorno', g).eq('ora', h))); },
       async cancella(id) {
         return scrittura(async () => {
           const tolte = ok(await sb.from('prenotazioni').delete().eq('id', id).select());

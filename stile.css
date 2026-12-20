@@ -299,3 +299,8 @@ button.mini{font:inherit;cursor:pointer}
 .chiama .btn svg{width:18px;height:18px;flex:none;margin-right:8px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .dettagli .doppia{background:#FDE7D7;color:#8A3A0C}.dettagli .montaggio{background:#EDE4F7;color:#4E2A7A}
 .solo-doppia{display:grid;gap:10px;padding:10px 12px;border-left:3px solid #F3B486;background:#FFF7F1;border-radius:8px}
+/* posto in più nella stessa ora */
+.apri-posto{display:block;margin:-4px 0 10px auto;font-size:13px;color:var(--verde-scuro)}
+.slot.libero.in-piu{border-style:dashed;border-color:var(--verde-scuro);background:#F3FAF0}
+.slot.libero.in-piu small{font-weight:500;opacity:.75;margin-left:6px}
+.piu-uno{font-style:normal;font-size:10.5px;background:#fff;color:#1F2023;border-radius:10px;padding:0 6px;margin-left:4px}

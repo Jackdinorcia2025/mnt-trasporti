@@ -160,9 +160,23 @@ function scheda(p) {
       </div></div></div>`;
 }
 
-const libero = (h, g = giorno) => `<div class="slot libero"><div class="ora"><b>${ora2(h)}</b></div>
-  <button class="prenota" data-prenota="${h}" data-g="${g}"><span aria-hidden="true">+</span> Prenota</button>
-  ${admin() ? `<button class="testo" data-blocca="${h}">Blocca</button>` : ''}</div>`;
+const libero = (h, g = giorno, inPiu = false) => `<div class="slot libero ${inPiu ? 'in-piu' : ''}"><div class="ora"><b>${ora2(h)}</b></div>
+  <button class="prenota" data-prenota="${h}" data-g="${g}"><span aria-hidden="true">+</span> Prenota${inPiu ? ' <small>posto in più</small>' : ''}</button>
+  ${admin() && inPiu ? `<button class="testo" data-chiudi-posto="${h}">Chiudi il posto</button>` : admin() ? `<button class="testo" data-blocca="${h}">Blocca</button>` : ''}</div>`;
+
+// titolare: un'ora presa da una consegna veloce si può riaprire per una seconda consegna
+function oraTitolare(h, voci, occ) {
+  const qui = voci.filter(v => v.ora === h);
+  if (!qui.length) return occ.has(h) ? '' : libero(h);
+  const ex = (dati.extra || []).includes(h);
+  const n = voci.filter(v => h >= v.ora && h < v.ora + v.durata).length;
+  const fissa = qui.length === 1 && !qui[0].blocco && !L.mobile(qui[0]) && qui[0].durata === 1;
+  let html = qui.map(scheda).join('');
+  if (ex && n < 2 && !occ.has(h)) html += libero(h, giorno, true);
+  else if (!ex && fissa && giorno >= oggi() && L.ore(giorno).includes(h))
+    html += `<button class="testo apri-posto" data-apri-posto="${h}">+ Apri un altro posto alle ${h}</button>`;
+  return html;
+}
 
 function blocchiGiornata(occ, voci) {
   const libere = L.ore(giorno).some(h => !occ.has(h)), blocchi = voci.some(v => v.blocco);
@@ -173,10 +187,7 @@ function blocchiGiornata(occ, voci) {
 function giornata() {
   const occ = new Set(dati.occupate);
   const voci = [...dati.voci].sort((a, b) => a.ora - b.ora);
-  if (admin()) return riepilogo() + blocchiGiornata(occ, voci) + L.ore(giorno).map(h => {
-    const p = voci.find(v => v.ora === h);
-    return p ? scheda(p) : occ.has(h) ? '' : libero(h);
-  }).join('');
+  if (admin()) return riepilogo() + blocchiGiornata(occ, voci) + L.ore(giorno).map(h => oraTitolare(h, voci, occ)).join('');
   // il cliente vede solo le ore libere, più le proprie prenotazioni
   const liberi = giorno > oggi() ? L.ore(giorno).filter(h => oraLibera(dati, h)) : [];
   const fasce = giorno > oggi() ? Object.keys(L.FASCE).filter(f => fasciaLibera(dati, f)) : [];
@@ -185,6 +196,7 @@ function giornata() {
     ${voci.length ? '<h2>Le tue consegne</h2>' + voci.map(scheda).join('') : ''}`;
 }
 
+const doppie = (g, h) => sett[g].voci.filter(v => h >= v.ora && h < v.ora + v.durata).length;
 // tutta la settimana in una tabella (negozi su PC e titolare)
 function settimana() {
   const giorni = Object.keys(sett);
@@ -197,7 +209,7 @@ function settimana() {
       const td = `<td class="${g === oggi() ? 'col-oggi' : ''}${g < oggi() ? ' passato' : ''}">`;
       if (!L.ore(g).includes(h)) return `<td class="chiusa fuori ${g === oggi() ? 'col-oggi' : ''}"></td>`;
       if (mia) return `${td}<button class="mia ${admin() ? colore(mia.cliente_id) : 'c-mio'}${daDef(mia)} ${mia.blocco ? 'bloccata' : ''} ${mia.fatto ? 'fatto' : ''} ${nuova(mia.id) ? 'da-vedere' : ''}" data-apri="${mia.id}" data-g="${g}">
-        <strong>${nuova(mia.id) ? '● ' : ''}${esc(mia.blocco ? 'Bloccato' : mia.nome)}</strong>${admin() && !mia.blocco ? `<em class="neg">${esc(nomeNegozio(mia.cliente_id))}</em>` : ''}<span>${esc(mia.fascia && !mia.confermata ? L.NOMI[mia.fascia] : mia.indirizzo)}</span></button></td>`;
+        <strong>${nuova(mia.id) ? '● ' : ''}${esc(mia.blocco ? 'Bloccato' : mia.nome)}${admin() && doppie(g, h) > 1 ? ' <i class="piu-uno">+1</i>' : ''}</strong>${admin() && !mia.blocco ? `<em class="neg">${esc(nomeNegozio(mia.cliente_id))}</em>` : ''}<span>${esc(mia.fascia && !mia.confermata ? L.NOMI[mia.fascia] : mia.indirizzo)}</span></button></td>`;
       if (admin() && sett[g].occupate.includes(h)) return `<td class="chiusa ${g === oggi() ? 'col-oggi' : ''}"></td>`;
       if (!admin()) {
         // degli altri negozi si sa solo che l'ora è occupata: nessun nome, nessun indirizzo
@@ -626,7 +638,7 @@ document.addEventListener('click', e => {
 });
 
 document.addEventListener('click', async e => {
-  const el = e.target.closest('[data-demo],[data-esci],[data-giorno],[data-prenota],[data-blocca],[data-cancella],[data-fatto],[data-modifica],[data-giro],[data-ricevuti],[data-apri-ricevuto],[data-scarta-ricevuto],[data-email-negozi],[data-chiudi],[data-vai],[data-apri],[data-vista],[data-password],[data-nuove],[data-nuova],[data-viste],[data-blocca-giorno],[data-sblocca-giorno],[data-modo],[data-via],[data-dimenticata],[data-accesso],[data-prenota-fascia],[data-conferma],[data-installa],[data-backup],[data-copia-script],[data-chiama],[data-copia-numero]');
+  const el = e.target.closest('[data-demo],[data-esci],[data-giorno],[data-prenota],[data-blocca],[data-cancella],[data-fatto],[data-modifica],[data-giro],[data-ricevuti],[data-apri-ricevuto],[data-scarta-ricevuto],[data-email-negozi],[data-chiudi],[data-vai],[data-apri],[data-vista],[data-password],[data-nuove],[data-nuova],[data-viste],[data-blocca-giorno],[data-sblocca-giorno],[data-modo],[data-via],[data-dimenticata],[data-accesso],[data-prenota-fascia],[data-conferma],[data-installa],[data-backup],[data-copia-script],[data-chiama],[data-copia-numero],[data-apri-posto],[data-chiudi-posto]');
   if (!el) return;
   const d = el.dataset;
   const voce = id => dati.voci.find(p => p.id === id);
@@ -704,6 +716,8 @@ document.addEventListener('click', async e => {
   if ('apri' in d) return apri(`<div><h2>${esc(umano(giorno))}</h2>${scheda(voce(d.apri))}<button class="btn" data-chiudi>Chiudi</button></div>`);
   if ('prenota' in d) return modulo(Number(d.prenota));
   if ('modifica' in d) return modulo(null, voce(d.modifica));
+  if ('apriPosto' in d) await prova(() => DB.apriPosto(giorno, Number(d.apriPosto)));
+  if ('chiudiPosto' in d) await prova(() => DB.chiudiPosto(giorno, Number(d.chiudiPosto)));
   if ('blocca' in d) await prova(() => DB.aggiungi([{ giorno, ora: Number(d.blocca), durata: 1, blocco: true, cliente_id: io.id }]));
   if ('fatto' in d) await prova(() => DB.modifica(d.fatto, { fatto: !voce(d.fatto).fatto }));
   if ('cancella' in d) {
