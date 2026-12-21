@@ -367,7 +367,82 @@ function quandoDati(quando, durata, prima) {
 }
 
 const ALTRO = '__altro';
-const ARTICOLI = ['FORNO', 'FRIGORIFERO', 'LAVASTOVIGLIE', 'LAVATRICE', 'TV'];
+// articoli: pulsanti raggruppati per categoria. Primo tocco = articolo 1, secondo = articolo 2 (consegna doppia)
+const IC = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const CATEGORIE = [
+  { nome: 'Lavastoviglie', ico: IC('<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 8h16M8 5.5h.01M11 5.5h.01"/><circle cx="12" cy="14.5" r="3.5"/>'),
+    voci: [['LAVASTOVIGLIE LIBERA', 'Libera'], ['LAVASTOVIGLIE A INCASSO', 'A incasso']] },
+  { nome: 'Lavatrice', ico: IC('<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 7h16M7 5h.01"/><circle cx="12" cy="14" r="4"/>'),
+    voci: [['LAVATRICE LIBERA', 'Libera'], ['LAVATRICE A INCASSO', 'A incasso']] },
+  { nome: 'Frigorifero', ico: IC('<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M5 9h14M8 5v2M8 12v4"/>'),
+    voci: [['FRIGO LIBERO', 'Libero'], ['FRIGO A INCASSO', 'A incasso']] },
+  { nome: 'Cappa', ico: IC('<path d="M9 3h6v6l5 6H4l5-6z"/><path d="M4 15v3h16v-3"/>'), voci: [['CAPPA', 'Cappa']] },
+  { nome: 'Forno e piano cottura', largo: true, ico: IC('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><rect x="7" y="12" width="10" height="5" rx="1"/>'),
+    voci: [['FORNO', 'Forno'], ['FORNO + PIANO COTTURA', 'Forno + piano cottura'], ['SOLO PIANO COTTURA', 'Solo piano cottura']] },
+  { nome: 'Televisore', largo: true, ico: IC('<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>'),
+    voci: [['TV', 'TV'], ['TV A MURO', 'TV a muro']] },
+  { nome: 'Cucina', ico: IC('<rect x="3" y="6" width="18" height="14" rx="1.5"/><path d="M3 11h18M9 6v14M15 6v14"/>'), voci: [['CUCINA LIBERA', 'Cucina libera']] }
+].sort((a, b) => a.nome.localeCompare(b.nome, 'it'));  // categorie in ordine alfabetico
+const ARTICOLI = CATEGORIE.flatMap(c => c.voci.map(v => v[0]));
+const POLLICI = [32, 43, 50, 55, 65, 75];
+const eTv = a => /^TV\b/.test(a || '');
+function sceltaArticoli(v) {
+  // un articolo già salvato con un nome diverso (es. da Excel) resta scelto e compare in "Altro"
+  const vecchi = [v.articolo, v.doppia ? v.articolo2 : ''].filter(a => a && !ARTICOLI.includes(a));
+  const cat = vecchi.length ? [...CATEGORIE, { nome: 'Altro', largo: true, ico: IC('<circle cx="12" cy="12" r="9"/><path d="M8 12h8M12 8v8"/>'), voci: vecchi.map(a => [a, a]) }] : CATEGORIE;
+  return `<fieldset class="articoli" data-art1="${esc(v.articolo || '')}" data-art2="${esc(v.doppia ? v.articolo2 || '' : '')}">
+    <legend>Articolo</legend><p class="sub">Tocca un articolo. Toccane un secondo per una consegna doppia.</p>
+    <input type="hidden" name="articolo" value="${esc(v.articolo || '')}"><input type="hidden" name="articolo2" value="${esc(v.doppia ? v.articolo2 || '' : '')}">
+    <input type="hidden" name="pollici" value="${esc(v.pollici || '')}"><input type="hidden" name="pollici2" value="${esc(v.doppia ? v.pollici2 || '' : '')}">
+    <div class="cat-griglia">${cat.map(c => `<div class="cat ${c.largo ? 'largo' : ''}"><div class="cat-testa"><span class="cat-ico">${c.ico}</span>${esc(c.nome)}</div>
+      <div class="cat-opz">${c.voci.map(([val, et]) => `<button type="button" class="art" data-art="${esc(val)}" data-et="${esc(et)}">${esc(et)}</button>`).join('')}</div>
+      ${c.nome === 'Televisore' ? '<div class="pollici-righe"></div>' : ''}</div>`).join('')}</div>
+    <div class="art-scelti"></div></fieldset>`;
+}
+// ridisegna lo stato del selettore dopo ogni tocco
+function aggiornaArticoli(fs) {
+  const f = fs.form, a1 = f.articolo.value, a2 = f.articolo2.value;
+  fs.querySelectorAll('[data-art]').forEach(b => {
+    const n = b.dataset.art === a1 ? 1 : b.dataset.art === a2 ? 2 : 0;
+    b.className = 'art' + (n ? ' on' + n : '');
+    b.innerHTML = esc(b.dataset.et) + (n ? `<span class="n">${n}</span>` : '');
+  });
+  const riga = (art, campo, n) => {
+    const val = Number(f[campo].value) || '';
+    return `<div class="pollici"><span>Pollici${a1 && a2 && eTv(a1) && eTv(a2) ? ` (${n})` : ''}</span>${POLLICI.map(p => `<button type="button" class="pol ${p === val ? 'on' : ''}" data-pol="${campo}" data-val="${p}">${p}</button>`).join('')}
+      <input type="number" class="pol-altro" data-pol-campo="${campo}" min="10" max="120" inputmode="numeric" placeholder="Altro" value="${val && !POLLICI.includes(val) ? val : ''}" aria-label="Pollici, altro valore"></div>`;
+  };
+  fs.querySelector('.pollici-righe').innerHTML = (eTv(a1) ? riga(a1, 'pollici', 1) : '') + (eTv(a2) ? riga(a2, 'pollici2', 2) : '');
+  const nome = (a, c) => esc(a) + (eTv(a) && f[c].value ? ' ' + esc(f[c].value) + '"' : '');
+  fs.querySelector('.art-scelti').innerHTML = a1
+    ? `<span class="k">Scelti</span><span class="tag t1"><b>1</b>${nome(a1, 'pollici')}</span>${a2 ? `<span class="tag t2"><b>2</b>${nome(a2, 'pollici2')}</span>` : ''}<button type="button" class="testo pericolo" data-art-svuota>Svuota</button>`
+    : '<span class="k">Nessun articolo scelto</span>';
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-art],[data-pol],[data-art-svuota]');
+  if (!b) return;
+  const fs = b.closest('.articoli'), f = fs.form;
+  if ('artSvuota' in b.dataset) { f.articolo.value = f.articolo2.value = f.pollici.value = f.pollici2.value = ''; }
+  else if (b.dataset.pol) { f[b.dataset.pol].value = f[b.dataset.pol].value == b.dataset.val ? '' : b.dataset.val; }
+  else {
+    const a = b.dataset.art;
+    if (a === f.articolo.value) { f.articolo.value = f.articolo2.value; f.pollici.value = f.pollici2.value; f.articolo2.value = f.pollici2.value = ''; }
+    else if (a === f.articolo2.value) { f.articolo2.value = f.pollici2.value = ''; }
+    else if (!f.articolo.value) f.articolo.value = a;
+    else { f.articolo2.value = a; f.pollici2.value = ''; }
+    if (!eTv(f.articolo.value)) f.pollici.value = '';
+  }
+  aggiornaArticoli(fs);
+});
+document.addEventListener('input', e => {
+  if (!e.target.dataset || !e.target.dataset.polCampo) return;
+  const f = e.target.form; f[e.target.dataset.polCampo].value = e.target.value;
+  e.target.closest('.pollici').querySelectorAll('.pol').forEach(p => p.classList.toggle('on', p.dataset.val === e.target.value));
+  const fs = e.target.closest('.articoli'); const t = fs.querySelector('.art-scelti');
+  // aggiorna solo il riepilogo, senza ridisegnare il campo che si sta scrivendo
+  const a1 = f.articolo.value, a2 = f.articolo2.value, nome = (a, c) => esc(a) + (eTv(a) && f[c].value ? ' ' + esc(f[c].value) + '"' : '');
+  t.innerHTML = `<span class="k">Scelti</span><span class="tag t1"><b>1</b>${nome(a1, 'pollici')}</span>${a2 ? `<span class="tag t2"><b>2</b>${nome(a2, 'pollici2')}</span>` : ''}<button type="button" class="testo pericolo" data-art-svuota>Svuota</button>`;
+});
 const conIncasso = t => !!t && !/^\s*(no|0)?\s*$/i.test(t);
 
 // riconosce il comune anche se scritto in maiuscolo o come "BO"
@@ -415,22 +490,13 @@ function modulo(ora, p) {
     </div>
     <div id="suggerimenti" aria-live="polite"></div>
     ${campo('telefono', 'Telefono (obbligatorio)', 'type="tel" maxlength="40" required minlength="6" inputmode="tel" autocomplete="off"')}
-    <label>Articolo<select name="articolo"><option value="">Scegli…</option>
-      ${[...(v.articolo && !ARTICOLI.includes(v.articolo) ? [v.articolo] : []), ...ARTICOLI].map(a => `<option value="${esc(a)}" ${a === v.articolo ? 'selected' : ''}>${esc(a)}</option>`).join('')}
-    </select></label>
-    <label class="solo-tv" ${v.articolo === 'TV' ? '' : 'hidden'}>Pollici TV<input type="number" name="pollici" min="10" max="120" step="1" inputmode="numeric" value="${esc(v.pollici || '')}" placeholder="es. 55"></label>
-    <label class="check"><input type="checkbox" name="doppia" ${v.doppia ? 'checked' : ''}> Doppia (2 pezzi)</label>
-    <div class="solo-doppia" ${v.doppia ? '' : 'hidden'}>
-      <label>Secondo articolo<select name="articolo2"><option value="">Scegli…</option>
-        ${[...(v.articolo2 && !ARTICOLI.includes(v.articolo2) ? [v.articolo2] : []), ...ARTICOLI].map(a => `<option value="${esc(a)}" ${a === v.articolo2 ? 'selected' : ''}>${esc(a)}</option>`).join('')}
-      </select></label>
-      <label class="solo-tv2" ${v.articolo2 === 'TV' ? '' : 'hidden'}>Pollici TV (secondo articolo)<input type="number" name="pollici2" min="10" max="120" step="1" inputmode="numeric" value="${esc(v.pollici2 || '')}" placeholder="es. 55"></label>
-    </div>
+    ${sceltaArticoli(v)}
     <label class="check"><input type="checkbox" name="montaggio" ${v.montaggio ? 'checked' : ''}> Montaggio a incasso</label>
     <label class="check"><input type="checkbox" name="ritiro" ${v.ritiro ? 'checked' : ''}> Ritiro dell'usato</label>
     <label class="check"><input type="checkbox" name="incasso" ${conIncasso(v.incasso) ? 'checked' : ''}> Incasso alla consegna</label>
     ${campo('note', 'Note', 'maxlength="500"')}
     <button class="btn primary">Salva</button><button type="button" class="btn" data-chiudi>Chiudi</button></form>`);
+  aggiornaArticoli($('#modulo .articoli'));
   scelta = null;
 }
 
@@ -744,18 +810,6 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => {
   // la durata si sceglie solo con un orario preciso
   if (e.target.name === 'quando') e.target.form.querySelector('.solo-preciso').hidden = !!L.FASCE[e.target.value];
-  if (e.target.name === 'doppia' && e.target.form.id === 'modulo') {
-    const c = e.target.form.querySelector('.solo-doppia'); c.hidden = !e.target.checked;
-    if (e.target.checked) c.querySelector('select').focus();
-  }
-  if (e.target.name === 'articolo2' && e.target.form.id === 'modulo') {
-    const tv = e.target.value === 'TV', c = e.target.form.querySelector('.solo-tv2');
-    c.hidden = !tv; if (tv) c.querySelector('input').focus();
-  }
-  if (e.target.name === 'articolo' && e.target.form.id === 'modulo') {
-    const tv = e.target.value === 'TV', c = e.target.form.querySelector('.solo-tv');
-    c.hidden = !tv; if (tv) c.querySelector('input').focus();
-  }
   if (e.target.name === 'comune' && e.target.form.id === 'modulo') {
     const f = e.target.form, a = e.target.value === ALTRO;
     f.querySelector('.solo-altro').hidden = !a; f.comune_altro.required = a;
@@ -805,10 +859,10 @@ document.addEventListener('submit', async e => {
     const prima = dati.voci.find(x => x.id === f.dataset.id);
     const { quando, durata, comune_altro, pollici, pollici2, negozio, ...resto } = v;
     if (admin()) { if (!negozio) return avviso('Scegli il negozio.'); resto.cliente_id = negozio; }
-    const pol = (art, n) => art === 'TV' && Number(n) > 0 ? Math.round(Number(n)) : null;
+    const pol = (art, n) => eTv(art) && Number(n) >= 10 && Number(n) <= 120 ? Math.round(Number(n)) : null;
     resto.pollici = pol(resto.articolo, pollici);
-    resto.doppia = 'doppia' in v; resto.montaggio = 'montaggio' in v;
-    resto.articolo2 = resto.doppia ? (v.articolo2 || '') : '';
+    resto.articolo2 = resto.articolo2 || '';
+    resto.doppia = !!resto.articolo2; resto.montaggio = 'montaggio' in v;
     resto.pollici2 = resto.doppia ? pol(resto.articolo2, pollici2) : null;
     resto.comune = comuneNoto(comuneForm(f));
     if (!resto.comune) return avviso('Scrivi il nome del comune.');
