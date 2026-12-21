@@ -379,6 +379,11 @@ function separa(indirizzo) {
   return m ? { via: m[1], civico: m[2] } : { via: indirizzo || '', civico: '' };
 }
 
+// il titolare sceglie sempre per quale negozio inserisce, così la consegna non finisce a nome suo per sbaglio
+const sceltaNegozio = (scelto, nome = 'negozio') => `<label>Negozio<select name="${nome}" required><option value="">Scegli il negozio…</option>
+  ${negozi().map(c => `<option value="${c.id}" ${c.id === scelto ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}
+  <option value="${io.id}" ${io.id === scelto ? 'selected' : ''}>${esc(io.nome)} (titolare)</option></select></label>`;
+
 function modulo(ora, p) {
   if (DB.offline()) return avviso('Sei senza rete: per prenotare serve la connessione.');
   const v = p || { nome: '', indirizzo: '', comune: '', telefono: '', articolo: '', incasso: '', note: '', durata: 1, ora };
@@ -392,6 +397,7 @@ function modulo(ora, p) {
   const ore = L.ore(giorno).filter(h => oraLibera(dati, h, 1, id) || h === scelto);
   apri(`<form id="modulo" data-id="${p ? p.id : ''}">
     <h2>${p ? 'Modifica' : 'Nuova consegna'} · ${esc(umano(giorno))}</h2>
+    ${admin() ? sceltaNegozio(p ? p.cliente_id : '') : ''}
     <label>Quando<select name="quando" required>
       <optgroup label="Senza orario preciso">${fasce.map(f => `<option value="${f}" ${f === scelto ? 'selected' : ''}>${L.NOMI[f]}${f === 'giornata' ? '' : ` (${L.limiti(giorno)[f].join('–')})`}</option>`).join('')}</optgroup>
       <optgroup label="Orario preciso">${ore.map(h => `<option value="${h}" ${h === scelto ? 'selected' : ''}>${h}:00</option>`).join('')}</optgroup>
@@ -586,7 +592,7 @@ function anteprima(senzaData) {
   const occ = new Set(dati.occupate);
   apri(`<form id="importa"><h2>Controlla: ${esc(umano(giorno))}</h2>
     ${senzaData ? '<p class="warn">Nel file non ho trovato la data: uso il giorno selezionato.</p>' : ''}
-    ${admin() ? `<label>Per conto di<select name="cliente">${clienti.map(c => `<option value="${c.id}" ${c.id === (perCliente || io.id) ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></label>` : ''}
+    ${admin() ? sceltaNegozio(perCliente || '', 'cliente') : ''}
     ${bozza.map((r, i) => `<fieldset><strong>${esc(r.nome)}</strong><div>${esc(r.indirizzo)}</div>
       <div class="sub">Richiesto: ${esc(r.preferenza || 'qualsiasi')}</div>
       ${L.avvisi(r).length ? `<div class="warn">⚠ ${esc(L.avvisi(r).join(', '))}</div>` : ''}
@@ -797,7 +803,8 @@ document.addEventListener('submit', async e => {
   let ok;
   if (f.id === 'modulo') {
     const prima = dati.voci.find(x => x.id === f.dataset.id);
-    const { quando, durata, comune_altro, pollici, pollici2, ...resto } = v;
+    const { quando, durata, comune_altro, pollici, pollici2, negozio, ...resto } = v;
+    if (admin()) { if (!negozio) return avviso('Scegli il negozio.'); resto.cliente_id = negozio; }
     const pol = (art, n) => art === 'TV' && Number(n) > 0 ? Math.round(Number(n)) : null;
     resto.pollici = pol(resto.articolo, pollici);
     resto.doppia = 'doppia' in v; resto.montaggio = 'montaggio' in v;
@@ -808,7 +815,7 @@ document.addEventListener('submit', async e => {
     if (resto.telefono.replace(/\D/g, '').length < 6) return avviso('Il numero di telefono è obbligatorio.');
     const p = await conPosizione({ ...resto, ...quandoDati(quando, durata, prima), ritiro: 'ritiro' in v,
       incasso: !('incasso' in v) ? 'NO' : prima && conIncasso(prima.incasso) ? prima.incasso : 'SI' }, prima);
-    ok = await prova(() => f.dataset.id ? DB.modifica(f.dataset.id, p) : DB.aggiungi([{ ...p, giorno, cliente_id: io.id }]));
+    ok = await prova(() => f.dataset.id ? DB.modifica(f.dataset.id, p) : DB.aggiungi([{ ...p, giorno, cliente_id: admin() ? negozio : io.id }]));
   } else {
     const lista = bozza.map(({ quando, ...r }, i) => v['o' + i] === '' ? null
       : { ...r, telefono: telOk(r.telefono) ? r.telefono : String(v['t' + i] || '').trim(), giorno, cliente_id: v.cliente || io.id, ...quandoDati(v['o' + i], 1) }).filter(Boolean);
