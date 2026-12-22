@@ -34,11 +34,14 @@ function vistoFino() {
 }
 function segnaViste(fino) { try { localStorage.setItem(chiaveViste(), fino); } catch (e) {} }
 const nuova = id => nuove.some(n => n.id === id);
+// una consegna modificata dal negozio torna da vedere, anche se era già stata aperta
+const chiaveNuova = n => n.modificata_il ? n.id + '|' + n.modificata_il : n.id;
+const segnoNuova = p => p.modificata_il ? 'Modificata' : 'Nuova';
 // consegne già aperte una per una: il segno "Nuova" si spegne (memorizzato su questo dispositivo)
 const chiaveAperte = () => 'consegne:aperte:' + io.id;
 function aperte() { try { return JSON.parse(localStorage.getItem(chiaveAperte())) || []; } catch (e) { return []; } }
 function segnaAperta(id) {
-  try { localStorage.setItem(chiaveAperte(), JSON.stringify([...aperte(), id].slice(-500))); } catch (e) {}
+  try { localStorage.setItem(chiaveAperte(), JSON.stringify([...aperte(), ...nuove.filter(n => n.id === id).map(chiaveNuova)].slice(-500))); } catch (e) {}
   nuove = nuove.filter(n => n.id !== id);
   // aggiorna solo il segno, senza ridisegnare la pagina sotto il dito
   document.querySelectorAll(`[data-id="${id}"] .nuova`).forEach(el => el.remove());
@@ -67,7 +70,7 @@ async function carica(silenzioso) {
     const letti = await Promise.all(giorni.map(g => DB.giorno(g)));
     sett = Object.fromEntries(giorni.map((g, i) => [g, letti[i]]));
     dati = sett[giorno];
-    nuove = admin() ? (await DB.nuove(vistoFino())).filter(n => !aperte().includes(n.id)) : [];
+    nuove = admin() ? (await DB.nuove(vistoFino())).filter(n => !aperte().includes(chiaveNuova(n))) : [];
     ricevuti = admin() ? await DB.ricevuti() : [];
   });
   // il controllo periodico ridisegna solo se è cambiato qualcosa
@@ -138,12 +141,12 @@ function scheda(p) {
   const av = L.avvisi(p);
   if (p.blocco) return `<div class="slot blocco">${orario(p)}<div>Non disponibile</div>
     <button class="mini" data-cancella="${p.id}">Sblocca</button></div>`;
-  const dettagli = [p.fascia && ['fascia', L.NOMI[p.fascia] + (p.confermata ? ', orario confermato' : ', orario da confermare')], p.articolo && ['', p.articolo + (p.pollici ? ' ' + p.pollici + '"' : '')], p.doppia && p.articolo2 && ['', p.articolo2 + (p.pollici2 ? ' ' + p.pollici2 + '"' : '')], p.doppia && ['doppia', 'Doppia (2 pezzi)'], p.montaggio && ['montaggio', 'Montaggio a incasso'], p.ritiro && ['ritiro', 'Ritiro usato'],
+  const dettagli = [p.fascia && ['fascia', L.NOMI[p.fascia] + (p.confermata ? ', orario confermato' : ', orario da confermare')], ...(conPezzi(p) ? p.articoli.map(x => ['', testoPezzi([x])]) : [p.articolo && ['', p.articolo + (p.pollici ? ' ' + p.pollici + '"' : '')]]), p.doppia && p.articolo2 && ['', p.articolo2 + (p.pollici2 ? ' ' + p.pollici2 + '"' : '')], p.doppia && ['doppia', (conPezzi(p) ? totPezzi(p.articoli) : 2) + ' pezzi'], p.montaggio && ['montaggio', 'Montaggio a incasso'], p.ritiro && ['ritiro', 'Ritiro usato'],
     conIncasso(p.incasso) && ['incasso', /^s[iì]$/i.test(p.incasso) ? 'Incasso alla consegna' : 'Incasso: ' + p.incasso],
     p.preferenza && ['', 'Richiesto: ' + p.preferenza]].filter(Boolean);
   return `<div class="slot presa ${admin() ? colore(p.cliente_id) : 'c-mio'}${daDef(p)} ${p.fatto ? 'fatto' : ''}" data-id="${p.id}">${orario(p)}
     <div class="corpo">
-      <div class="testa"><strong>${esc(p.nome)}</strong>${nuova(p.id) ? ' <em class="nuova">Nuova</em>' : ''}${p.fatto ? ' <em class="ok">Consegnata</em>' : ''}
+      <div class="testa"><strong>${esc(p.nome)}</strong>${nuova(p.id) ? ` <em class="nuova">${segnoNuova(p)}</em>` : ''}${p.fatto ? ' <em class="ok">Consegnata</em>' : ''}
         ${admin() && chi ? `<span class="negozio-nome">${esc(chi.nome)}</span>` : ''}</div>
       <div class="indirizzo">${esc(p.indirizzo)}, ${esc(p.comune)}</div>
       ${dettagli.length ? `<ul class="dettagli">${dettagli.map(([c, t]) => `<li class="${c}">${esc(t)}</li>`).join('')}</ul>` : ''}
@@ -155,7 +158,7 @@ function scheda(p) {
         ${admin() && avvisaCliente(p) ? `<a class="mini wa" target="_blank" rel="noopener" href="${esc(avvisaCliente(p))}">${I_AVVISA}Avvisa</a>` : ''}
         ${admin() ? `<button class="mini" data-fatto="${p.id}">${I_FATTA}${p.fatto ? 'Riapri' : 'Fatta'}</button>` : ''}
         <span class="altre">
-          ${admin() ? `<button class="testo" data-modifica="${p.id}">Modifica</button>` : ''}
+          ${admin() || (giorno > oggi() && !p.fatto) ? `<button class="${admin() ? 'testo' : 'mini'}" data-modifica="${p.id}">Modifica</button>` : ''}
           ${admin() || giorno > oggi() ? `<button class="testo pericolo" data-cancella="${p.id}">Annulla</button>` : ''}
         </span>
       </div></div></div>`;
@@ -367,12 +370,12 @@ function quandoDati(quando, durata, prima) {
 }
 
 const ALTRO = '__altro';
-// articoli: pulsanti raggruppati per categoria. Primo tocco = articolo 1, secondo = articolo 2 (consegna doppia)
+// articoli: pulsanti raggruppati per categoria. Ogni tocco aggiunge un pezzo
 const IC = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const CATEGORIE = [
   { nome: 'Lavastoviglie', ico: IC('<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 8h16M8 5.5h.01M11 5.5h.01"/><circle cx="12" cy="14.5" r="3.5"/>'),
     voci: [['LAVASTOVIGLIE LIBERA', 'Libera'], ['LAVASTOVIGLIE A INCASSO', 'A incasso']] },
-  { nome: 'Lavatrice', ico: IC('<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 7h16M7 5h.01"/><circle cx="12" cy="14" r="4"/>'),
+  { nome: 'Lavatrice', largo: true, ico: IC('<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 7h16M7 5h.01"/><circle cx="12" cy="14" r="4"/>'),
     voci: [['LAVATRICE LIBERA', 'Libera'], ['LAVATRICE A INCASSO', 'A incasso']] },
   { nome: 'Frigorifero', ico: IC('<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M5 9h14M8 5v2M8 12v4"/>'),
     voci: [['FRIGO LIBERO', 'Libero'], ['FRIGO A INCASSO', 'A incasso']] },
@@ -386,62 +389,82 @@ const CATEGORIE = [
 const ARTICOLI = CATEGORIE.flatMap(c => c.voci.map(v => v[0]));
 const POLLICI = [32, 43, 50, 55, 65, 75];
 const eTv = a => /^TV\b/.test(a || '');
+const conPezzi = p => Array.isArray(p.articoli) && p.articoli.length > 0;
+// "TV A MURO" -> "TV a muro"; i nomi fuori elenco (es. da Excel) restano come sono scritti
+const nomeArt = a => !ARTICOLI.includes(a) ? a : eTv(a) ? 'TV' + a.slice(2).toLowerCase() : a[0] + a.slice(1).toLowerCase();
+// pezzi della consegna: [{ a: articolo, q: quantità, p: pollici (solo TV) }]
+function pezziDi(v) {
+  if (conPezzi(v)) return v.articoli.map(x => ({ ...x }));
+  return [[v.articolo, v.pollici], [v.doppia ? v.articolo2 : '', v.pollici2]].filter(([a]) => a).map(([a, p]) => ({ a, q: 1, p: eTv(a) ? p || null : null }));
+}
+const totPezzi = l => l.reduce((n, x) => n + (Number(x.q) || 0), 0);
+const testoPezzi = l => l.map(x => (x.q > 1 ? x.q + '× ' : '') + x.a + (x.p ? ' ' + x.p + '"' : '')).join(' + ');
 function sceltaArticoli(v) {
+  const pezzi = pezziDi(v);
   // un articolo già salvato con un nome diverso (es. da Excel) resta scelto e compare in "Altro"
-  const vecchi = [v.articolo, v.doppia ? v.articolo2 : ''].filter(a => a && !ARTICOLI.includes(a));
+  const vecchi = [...new Set(pezzi.map(x => x.a).filter(a => !ARTICOLI.includes(a)))];
   const cat = vecchi.length ? [...CATEGORIE, { nome: 'Altro', largo: true, ico: IC('<circle cx="12" cy="12" r="9"/><path d="M8 12h8M12 8v8"/>'), voci: vecchi.map(a => [a, a]) }] : CATEGORIE;
-  return `<fieldset class="articoli" data-art1="${esc(v.articolo || '')}" data-art2="${esc(v.doppia ? v.articolo2 || '' : '')}">
-    <legend>Articolo</legend><p class="sub">Tocca un articolo. Toccane un secondo per una consegna doppia.</p>
-    <input type="hidden" name="articolo" value="${esc(v.articolo || '')}"><input type="hidden" name="articolo2" value="${esc(v.doppia ? v.articolo2 || '' : '')}">
-    <input type="hidden" name="pollici" value="${esc(v.pollici || '')}"><input type="hidden" name="pollici2" value="${esc(v.doppia ? v.pollici2 || '' : '')}">
+  return `<fieldset class="articoli">
+    <legend>Articoli</legend><p class="sub">Tocca un articolo per aggiungerlo. Toccalo ancora per aggiungere un altro pezzo.</p>
+    <input type="hidden" name="articoli" value="${esc(JSON.stringify(pezzi))}">
     <div class="cat-griglia">${cat.map(c => `<div class="cat ${c.largo ? 'largo' : ''}"><div class="cat-testa"><span class="cat-ico">${c.ico}</span>${esc(c.nome)}</div>
       <div class="cat-opz">${c.voci.map(([val, et]) => `<button type="button" class="art" data-art="${esc(val)}" data-et="${esc(et)}">${esc(et)}</button>`).join('')}</div>
-      ${c.nome === 'Televisore' ? '<div class="pollici-righe"></div>' : ''}</div>`).join('')}</div>
-    <div class="art-scelti"></div></fieldset>`;
+      ${c.nome === 'Televisore' ? '<div class="tv-righe"></div>' : ''}</div>`).join('')}</div>
+    <div class="art-scelti" aria-live="polite"></div></fieldset>`;
 }
-// ridisegna lo stato del selettore dopo ogni tocco
+const leggiPezzi = f => { try { return JSON.parse(f.articoli.value) || []; } catch (e) { return []; } };
+// il primo articolo scelto è nero, gli altri verdi: stesso colore sul pulsante e nel riepilogo
+function disegnaScelti(fs, pezzi) {
+  const tot = totPezzi(pezzi);
+  fs.querySelector('.art-scelti').innerHTML = !pezzi.length ? '<span class="k">Nessun articolo scelto</span>'
+    : `<span class="k">${tot} ${tot === 1 ? 'pezzo' : 'pezzi'}</span><div class="tags">${pezzi.map((x, i) => { const n = esc(nomeArt(x.a) + (x.p ? ' ' + x.p + '"' : ''));
+      return `<span class="tag ${x.a === pezzi[0].a ? 't1' : 't2'}"><b>${x.q}</b><span class="tag-nome">${n}</span>
+        <button type="button" data-art-meno="${i}" aria-label="${x.q > 1 ? 'Un pezzo in meno' : 'Togli'}: ${n}">${x.q > 1 ? '−' : '×'}</button><button type="button" data-art-piu="${i}" aria-label="Un pezzo in più: ${n}">+</button></span>`; }).join('')}</div>
+      <button type="button" class="testo pericolo" data-art-svuota>Svuota</button>`;
+}
+// ridisegna pulsanti, pollici e riepilogo dopo ogni tocco
 function aggiornaArticoli(fs) {
-  const f = fs.form, a1 = f.articolo.value, a2 = f.articolo2.value;
+  const pezzi = leggiPezzi(fs.form);
   fs.querySelectorAll('[data-art]').forEach(b => {
-    const n = b.dataset.art === a1 ? 1 : b.dataset.art === a2 ? 2 : 0;
-    b.className = 'art' + (n ? ' on' + n : '');
+    const n = totPezzi(pezzi.filter(x => x.a === b.dataset.art));
+    b.className = 'art' + (n ? pezzi[0].a === b.dataset.art ? ' on1' : ' on2' : '');
     b.innerHTML = esc(b.dataset.et) + (n ? `<span class="n">${n}</span>` : '');
   });
-  const riga = (art, campo, n) => {
-    const val = Number(f[campo].value) || '';
-    return `<div class="pollici"><span>Pollici${a1 && a2 && eTv(a1) && eTv(a2) ? ` (${n})` : ''}</span>${POLLICI.map(p => `<button type="button" class="pol ${p === val ? 'on' : ''}" data-pol="${campo}" data-val="${p}">${p}</button>`).join('')}
-      <input type="number" class="pol-altro" data-pol-campo="${campo}" min="10" max="120" inputmode="numeric" placeholder="Altro" value="${val && !POLLICI.includes(val) ? val : ''}" aria-label="Pollici, altro valore"></div>`;
-  };
-  fs.querySelector('.pollici-righe').innerHTML = (eTv(a1) ? riga(a1, 'pollici', 1) : '') + (eTv(a2) ? riga(a2, 'pollici2', 2) : '');
-  const nome = (a, c) => esc(a) + (eTv(a) && f[c].value ? ' ' + esc(f[c].value) + '"' : '');
-  fs.querySelector('.art-scelti').innerHTML = a1
-    ? `<span class="k">Scelti</span><span class="tag t1"><b>1</b>${nome(a1, 'pollici')}</span>${a2 ? `<span class="tag t2"><b>2</b>${nome(a2, 'pollici2')}</span>` : ''}<button type="button" class="testo pericolo" data-art-svuota>Svuota</button>`
-    : '<span class="k">Nessun articolo scelto</span>';
+  // una riga di pollici per ogni TV scelta
+  const tv = pezzi.map((x, i) => ({ ...x, i })).filter(x => eTv(x.a));
+  fs.querySelector('.tv-righe').innerHTML = tv.map(x => { const suo = x.p && !POLLICI.includes(Number(x.p));
+    return `<div class="pollici"><span>${tv.length > 1 ? `<b>${esc(nomeArt(x.a))}</b> ` : ''}Pollici</span>${POLLICI.map(n => `<button type="button" class="pol ${n === Number(x.p) ? 'on' : ''}" data-pol-i="${x.i}" data-val="${n}">${n}</button>`).join('')}
+      <button type="button" class="pol" data-pol-altro ${suo ? 'hidden' : ''}>Altro…</button><input type="number" class="pol-altro" data-pol-campo="${x.i}" min="10" max="120" inputmode="numeric" value="${suo ? x.p : ''}" aria-label="Pollici, altro valore" ${suo ? '' : 'hidden'}></div>`; }).join('');
+  disegnaScelti(fs, pezzi);
 }
 document.addEventListener('click', e => {
-  const b = e.target.closest('[data-art],[data-pol],[data-art-svuota]');
+  const b = e.target.closest('[data-art],[data-pol-i],[data-pol-altro],[data-art-svuota],[data-art-piu],[data-art-meno]');
   if (!b) return;
-  const fs = b.closest('.articoli'), f = fs.form;
-  if ('artSvuota' in b.dataset) { f.articolo.value = f.articolo2.value = f.pollici.value = f.pollici2.value = ''; }
-  else if (b.dataset.pol) { f[b.dataset.pol].value = f[b.dataset.pol].value == b.dataset.val ? '' : b.dataset.val; }
+  const fs = b.closest('.articoli'), f = fs.form, d = b.dataset;
+  if ('polAltro' in d) { b.hidden = true; b.nextElementSibling.hidden = false; return b.nextElementSibling.focus(); }
+  let pezzi = leggiPezzi(f);
+  const piu1 = x => { if (x.q < 99) x.q++; };
+  if ('artSvuota' in d) pezzi = [];
+  else if (d.polI !== undefined) { const x = pezzi[d.polI]; x.p = Number(x.p) === Number(d.val) ? null : Number(d.val); }
+  else if (d.artPiu !== undefined) piu1(pezzi[d.artPiu]);
+  else if (d.artMeno !== undefined) { if (--pezzi[d.artMeno].q < 1) pezzi.splice(d.artMeno, 1); }
   else {
-    const a = b.dataset.art;
-    if (a === f.articolo.value) { f.articolo.value = f.articolo2.value; f.pollici.value = f.pollici2.value; f.articolo2.value = f.pollici2.value = ''; }
-    else if (a === f.articolo2.value) { f.articolo2.value = f.pollici2.value = ''; }
-    else if (!f.articolo.value) f.articolo.value = a;
-    else { f.articolo2.value = a; f.pollici2.value = ''; }
-    if (!eTv(f.articolo.value)) f.pollici.value = '';
+    // le TV restano righe separate, così ognuna ha i suoi pollici
+    const uguale = !eTv(d.art) && pezzi.find(x => x.a === d.art);
+    if (uguale) piu1(uguale);
+    else if (pezzi.length >= 30) return avviso('Troppi articoli in una sola consegna.');
+    else pezzi.push({ a: d.art, q: 1, p: null });
   }
+  f.articoli.value = JSON.stringify(pezzi);
   aggiornaArticoli(fs);
 });
 document.addEventListener('input', e => {
-  if (!e.target.dataset || !e.target.dataset.polCampo) return;
-  const f = e.target.form; f[e.target.dataset.polCampo].value = e.target.value;
-  e.target.closest('.pollici').querySelectorAll('.pol').forEach(p => p.classList.toggle('on', p.dataset.val === e.target.value));
-  const fs = e.target.closest('.articoli'); const t = fs.querySelector('.art-scelti');
-  // aggiorna solo il riepilogo, senza ridisegnare il campo che si sta scrivendo
-  const a1 = f.articolo.value, a2 = f.articolo2.value, nome = (a, c) => esc(a) + (eTv(a) && f[c].value ? ' ' + esc(f[c].value) + '"' : '');
-  t.innerHTML = `<span class="k">Scelti</span><span class="tag t1"><b>1</b>${nome(a1, 'pollici')}</span>${a2 ? `<span class="tag t2"><b>2</b>${nome(a2, 'pollici2')}</span>` : ''}<button type="button" class="testo pericolo" data-art-svuota>Svuota</button>`;
+  if (!e.target.dataset || e.target.dataset.polCampo === undefined) return;
+  const f = e.target.form, pezzi = leggiPezzi(f), x = pezzi[e.target.dataset.polCampo];
+  x.p = Number(e.target.value) || null;
+  f.articoli.value = JSON.stringify(pezzi);
+  e.target.closest('.pollici').querySelectorAll('.pol').forEach(p => p.classList.toggle('on', Number(p.dataset.val) === x.p));
+  disegnaScelti(f.querySelector('.articoli'), pezzi);
 });
 const conIncasso = t => !!t && !/^\s*(no|0)?\s*$/i.test(t);
 
@@ -466,11 +489,12 @@ function modulo(ora, p) {
   const altro = !!String(v.comune || '').trim() && !I.COMUNI.includes(comuneNoto(v.comune));
   const campo = (n, t, extra = '') => `<label>${t}<input name="${n}" value="${esc(v[n])}" ${extra}></label>`;
   const durate = admin() ? [1, 2, 3, 4] : [1, 2];
+  if (!durate.includes(v.durata)) durate.push(v.durata);   // durata già data dal titolare: resta com'è
   const scelto = p && p.fascia && !p.confermata ? p.fascia : ora ?? (p ? p.ora : '');
   const id = p ? p.id : undefined;
   const fasce = Object.keys(L.FASCE).filter(f => fasciaLibera(dati, f, id) || f === scelto);
   const ore = L.ore(giorno).filter(h => oraLibera(dati, h, 1, id) || h === scelto);
-  apri(`<form id="modulo" data-id="${p ? p.id : ''}">
+  apri(`<form id="modulo" data-id="${p ? p.id : ''}" data-quando="${esc(scelto)}">
     <h2>${p ? 'Modifica' : 'Nuova consegna'} · ${esc(umano(giorno))}</h2>
     ${admin() ? sceltaNegozio(p ? p.cliente_id : '') : ''}
     <label>Quando<select name="quando" required>
@@ -494,8 +518,8 @@ function modulo(ora, p) {
     <label class="check"><input type="checkbox" name="montaggio" ${v.montaggio ? 'checked' : ''}> Montaggio a incasso</label>
     <label class="check"><input type="checkbox" name="ritiro" ${v.ritiro ? 'checked' : ''}> Ritiro dell'usato</label>
     <label class="check"><input type="checkbox" name="incasso" ${conIncasso(v.incasso) ? 'checked' : ''}> Incasso alla consegna</label>
-    ${campo('note', 'Note', 'maxlength="500"')}
-    <button class="btn primary">Salva</button><button type="button" class="btn" data-chiudi>Chiudi</button></form>`);
+    <label>Note<textarea name="note" rows="3" maxlength="500" placeholder="Es. piano, ascensore, citofono, cosa sapere prima di arrivare">${esc(v.note)}</textarea></label>
+    <button class="btn primary">${p ? 'Salva le modifiche' : 'Salva'}</button><button type="button" class="btn" data-chiudi>Chiudi</button></form>`);
   aggiornaArticoli($('#modulo .articoli'));
   scelta = null;
 }
@@ -530,8 +554,8 @@ async function conPosizione(p, prima) {
 }
 
 function elencoNuove() {
-  apri(`<div><h2>Nuove prenotazioni</h2>
-    ${nuove.map(n => `<button class="btn riga-nuova" data-nuova="${n.giorno}" data-quale="${n.id}">${esc(umano(n.giorno))}, ${fascia(n.ora, n.durata)}: ${esc(n.nome)} <small>· ${esc(nomeNegozio(n.cliente_id))}</small></button>`).join('')}
+  apri(`<div><h2>Prenotazioni nuove o modificate</h2>
+    ${nuove.map(n => `<button class="btn riga-nuova" data-nuova="${n.giorno}" data-quale="${n.id}">${esc(umano(n.giorno))}, ${fascia(n.ora, n.durata)}: ${esc(n.nome)} <small>· ${esc(nomeNegozio(n.cliente_id))}${n.modificata_il ? ' · modificata' : ''}</small></button>`).join('')}
     <button class="btn primary" data-viste>Segna tutte come viste</button><button class="btn" data-chiudi>Chiudi</button></div>`);
 }
 
@@ -768,7 +792,7 @@ document.addEventListener('click', async e => {
     return;
   }
   if ('viste' in d) {
-    segnaViste(nuove[nuove.length - 1].creata_il); chiudi(); return carica();
+    segnaViste(nuove.map(n => n.modificata_il || n.creata_il).sort((a, b) => Date.parse(a) - Date.parse(b)).pop()); chiudi(); return carica();
   }
   if ('bloccaGiorno' in d) {
     if (dati.voci.some(v => !v.blocco) && !confirm('Ci sono già consegne in questo giorno: restano confermate. Bloccare le ore libere?')) return;
@@ -857,17 +881,20 @@ document.addEventListener('submit', async e => {
   let ok;
   if (f.id === 'modulo') {
     const prima = dati.voci.find(x => x.id === f.dataset.id);
-    const { quando, durata, comune_altro, pollici, pollici2, negozio, ...resto } = v;
+    const { quando, durata, comune_altro, negozio, ...resto } = v;
     if (admin()) { if (!negozio) return avviso('Scegli il negozio.'); resto.cliente_id = negozio; }
-    const pol = (art, n) => eTv(art) && Number(n) >= 10 && Number(n) <= 120 ? Math.round(Number(n)) : null;
-    resto.pollici = pol(resto.articolo, pollici);
-    resto.articolo2 = resto.articolo2 || '';
-    resto.doppia = !!resto.articolo2; resto.montaggio = 'montaggio' in v;
-    resto.pollici2 = resto.doppia ? pol(resto.articolo2, pollici2) : null;
+    const pezzi = leggiPezzi(f).filter(x => x.q > 0)
+      .map(x => ({ a: x.a, q: Math.min(99, Math.round(x.q)), p: eTv(x.a) && x.p >= 10 && x.p <= 120 ? Math.round(x.p) : null }));
+    // il testo riassuntivo resta in "articolo", così si legge ovunque (giro, Excel, copia su calendario)
+    resto.articoli = pezzi; resto.articolo = testoPezzi(pezzi).slice(0, 200);
+    resto.articolo2 = ''; resto.pollici = null; resto.pollici2 = null;
+    resto.doppia = totPezzi(pezzi) > 1; resto.montaggio = 'montaggio' in v;
     resto.comune = comuneNoto(comuneForm(f));
     if (!resto.comune) return avviso('Scrivi il nome del comune.');
     if (resto.telefono.replace(/\D/g, '').length < 6) return avviso('Il numero di telefono è obbligatorio.');
-    const p = await conPosizione({ ...resto, ...quandoDati(quando, durata, prima), ritiro: 'ritiro' in v,
+    // se l'orario non è stato toccato non si rimanda: resta valido anche se il titolare l'ha confermato nel frattempo
+    const stessoQuando = prima && quando === f.dataset.quando && (L.FASCE[quando] || Number(durata) === prima.durata);
+    const p = await conPosizione({ ...resto, ...(stessoQuando ? {} : quandoDati(quando, durata, prima)), ritiro: 'ritiro' in v,
       incasso: !('incasso' in v) ? 'NO' : prima && conIncasso(prima.incasso) ? prima.incasso : 'SI' }, prima);
     ok = await prova(() => f.dataset.id ? DB.modifica(f.dataset.id, p) : DB.aggiungi([{ ...p, giorno, cliente_id: admin() ? negozio : io.id }]));
   } else {

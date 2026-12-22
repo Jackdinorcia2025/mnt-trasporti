@@ -4,6 +4,8 @@
   const DEMO = !cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY;
   const OCCUPATO = 'Uno di questi orari è appena stato preso. Scegline un altro.';
 
+  const NON_MODIFICABILE = 'Non puoi più modificare questa prenotazione. Per un cambio chiama il titolare.';
+
   function demo() {
     const utenti = [
       { id: 'a', nome: 'Titolare (demo)', ruolo: 'admin' },
@@ -74,7 +76,7 @@
         }), () => [...giorni]);
       },
       async nuove(dopo) {
-        return memoria.filter(p => !p.blocco && p.cliente_id !== io.id && p.creata_il > dopo).map(p => ({ ...p }));
+        return memoria.filter(p => !p.blocco && p.cliente_id !== io.id && (p.modificata_il || p.creata_il) > dopo).map(p => ({ ...p }));
       },
       recupero: () => false,
       offline: () => false, ultimo: () => null,
@@ -100,7 +102,12 @@
           () => [...new Set(lista.map(p => p.giorno))]);
       },
       async modifica(id, campi) {
-        const p = memoria.find(x => x.id === id), dopo = { ...p, ...campi };
+        const p = memoria.find(x => x.id === id);
+        if (io.ruolo !== 'admin') {
+          if (!p || p.cliente_id !== io.id || p.fatto || p.giorno <= new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(new Date())) throw new Error(NON_MODIFICABILE);
+          campi = { ...campi, modificata_il: new Date().toISOString() };
+        }
+        const dopo = { ...p, ...campi };
         if (dopo.ora !== p.ora || dopo.durata !== p.durata || dopo.giorno !== p.giorno || (!dopo.fascia && p.fascia && !p.confermata)) controlla(dopo, id);
         tutto(() => Object.assign(p, campi), () => [p.giorno]);
       },
@@ -190,8 +197,11 @@
       },
       async nuove(dopo) {
         try {
-          return ok(await sb.from('prenotazioni').select('*').eq('blocco', false).neq('cliente_id', io.id)
-            .gt('creata_il', dopo).order('creata_il'));
+          const cerca = () => sb.from('prenotazioni').select('*').eq('blocco', false).neq('cliente_id', io.id);
+          const r = await cerca().or(`creata_il.gt."${dopo}",modificata_il.gt."${dopo}"`).order('creata_il');
+          // modificata_il manca finché non si lancia aggiornamento-negozi.sql: l'app funziona lo stesso
+          if (r.error && r.error.code === '42703') return ok(await cerca().gt('creata_il', dopo).order('creata_il'));
+          return ok(r);
         } catch (e) { if (manca(e)) return []; throw e; }
       },
       // Excel arrivati per email (solo titolare)
@@ -222,7 +232,12 @@
         lista = lista.slice().sort((a, b) => !!a.fascia - !!b.fascia);
         return scrittura(async () => ok(await sb.from('prenotazioni').insert(lista)));
       },
-      async modifica(id, campi) { return scrittura(async () => ok(await sb.from('prenotazioni').update(campi).eq('id', id))); },
+      async modifica(id, campi) {
+        return scrittura(async () => {
+          const cambiate = ok(await sb.from('prenotazioni').update(campi).eq('id', id).select('id'));
+          if (!cambiate.length) throw new Error(NON_MODIFICABILE);
+        });
+      },
       async apriPosto(g, h) { return scrittura(async () => ok(await sb.from('posti_extra').insert({ giorno: g, ora: h }))); },
       async chiudiPosto(g, h) { return scrittura(async () => ok(await sb.from('posti_extra').delete().eq('giorno', g).eq('ora', h))); },
       async cancella(id) {

@@ -29,7 +29,7 @@ I dati sono finti e restano solo sul tuo dispositivo.
 
 ## Regole
 - Slot di un'ora dalle 8 alle 18. I negozi possono prenotare 1 o 2 ore.
-- I negozi prenotano e annullano solo da domani in poi, e vedono solo le proprie prenotazioni.
+- I negozi prenotano, modificano e annullano solo da domani in poi, e vedono solo le proprie prenotazioni.
 - Il titolare vede tutto, blocca ore, modifica, segna le consegne fatte e apre il giro.
 - Excel: stesse colonne del file di esempio (ORARIO, CLIENTE, INDIRIZZO...). Si importa dopo un'anteprima.
 
@@ -77,3 +77,6 @@ Capodanno (1 gen), Epifania (6 gen), Natale (25 dic) e Santo Stefano (26 dic) so
 2. Nell'app, da titolare: menu > **Copia su Google Calendar**. Scrivi l'account Google del titolare e segui i 4 passaggi.
 3. Lo script (`backup-calendario.gs`) gira ogni 10 minuti nell'account del titolare: calendario "MNT Consegne" e foglio "MNT Consegne - copia di sicurezza" (una copia al giorno, ultime 30).
    Se spariscono molte consegne insieme non cancella nulla. Lo stato si vede nella stessa schermata dell'app.
+
+## Più pezzi e modifiche dei negozi
+Lanciare **aggiornamento-negozi.sql** (contiene anche aggiornamento-articolo.sql) prima di caricare questa versione. Se un negozio modifica una prenotazione, il titolare la ritrova tra le "Nuove" con il segno "Modificata".
