@@ -104,7 +104,7 @@
       async modifica(id, campi) {
         const p = memoria.find(x => x.id === id);
         if (io.ruolo !== 'admin') {
-          if (!p || p.cliente_id !== io.id || p.fatto || p.giorno <= new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(new Date())) throw new Error(NON_MODIFICABILE);
+          if (!p || p.cliente_id !== io.id || p.fatto || L.passata(p.giorno, p.ora)) throw new Error(NON_MODIFICABILE);
           campi = { ...campi, modificata_il: new Date().toISOString() };
         }
         const dopo = { ...p, ...campi };

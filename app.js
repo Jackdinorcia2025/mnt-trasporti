@@ -118,19 +118,24 @@ function riepilogo() {
     <span>${liberi} ${liberi === 1 ? 'orario libero' : 'orari liberi'}${admin() && fatte ? `, ${fatte} ${fatte === 1 ? 'fatta' : 'fatte'}` : ''}</span></div>${barra(dati)}</div>`;
 }
 
+// i negozi prenotano, modificano e annullano finché l'ora della consegna non è iniziata, anche in giornata
+const passate = g => admin() ? [] : L.ore(g).filter(h => L.passata(g, h));
+const modificabile = p => admin() || (!p.fatto && !L.passata(p.giorno, p.ora));
+
 // posti: un'ora precisa o una fascia sono prenotabili se poi ci stanno ancora tutte
-function situazione(d, escludi) {
+function situazione(d, escludi, g) {
   const mia = d.voci.find(v => v.id === escludi);
   const stato = d.stato.filter(r => !mia || r.ora < mia.ora || r.ora >= mia.ora + mia.durata);
-  return { fisse: stato.filter(r => !r.mobile).map(r => r.ora), mobili: stato.filter(r => r.mobile).map(r => r.mobile), prese: stato.map(r => r.ora) };
+  const via = passate(g), ferma = r => !r.mobile || via.includes(r.ora);
+  return { fisse: [...via, ...stato.filter(ferma).map(r => r.ora)], mobili: stato.filter(r => !ferma(r)).map(r => r.mobile), prese: [...via, ...stato.map(r => r.ora)] };
 }
 function oraLibera(d, h, durata = 1, escludi, g = giorno) {
-  const { fisse, mobili, prese } = situazione(d, escludi);
+  const { fisse, mobili, prese } = situazione(d, escludi, g);
   const nuove_ = Array.from({ length: durata }, (_, i) => h + i);
   return nuove_.every(x => L.ore(g).includes(x)) && !nuove_.some(x => prese.includes(x)) && L.ciSta([...fisse, ...nuove_], mobili, g);
 }
 function fasciaLibera(d, f, escludi, g = giorno) {
-  const { fisse, mobili } = situazione(d, escludi);
+  const { fisse, mobili } = situazione(d, escludi, g);
   return L.ore(g).length > 0 && L.ciSta(fisse, [...mobili, f], g);
 }
 // cosa si legge come orario di una consegna
@@ -158,8 +163,8 @@ function scheda(p) {
         ${admin() && avvisaCliente(p) ? `<a class="mini wa" target="_blank" rel="noopener" href="${esc(avvisaCliente(p))}">${I_AVVISA}Avvisa</a>` : ''}
         ${admin() ? `<button class="mini" data-fatto="${p.id}">${I_FATTA}${p.fatto ? 'Riapri' : 'Fatta'}</button>` : ''}
         <span class="altre">
-          ${admin() || (giorno > oggi() && !p.fatto) ? `<button class="${admin() ? 'testo' : 'mini'}" data-modifica="${p.id}">Modifica</button>` : ''}
-          ${admin() || giorno > oggi() ? `<button class="testo pericolo" data-cancella="${p.id}">Annulla</button>` : ''}
+          ${modificabile(p) ? `<button class="${admin() ? 'testo' : 'mini'}" data-modifica="${p.id}">Modifica</button>` : ''}
+          ${modificabile(p) ? `<button class="testo pericolo" data-cancella="${p.id}">Annulla</button>` : ''}
         </span>
       </div></div></div>`;
 }
@@ -193,8 +198,8 @@ function giornata() {
   const voci = [...dati.voci].sort((a, b) => a.ora - b.ora);
   if (admin()) return riepilogo() + blocchiGiornata(occ, voci) + L.ore(giorno).map(h => oraTitolare(h, voci, occ)).join('');
   // il cliente vede solo le ore libere, più le proprie prenotazioni
-  const liberi = giorno > oggi() ? L.ore(giorno).filter(h => oraLibera(dati, h)) : [];
-  const fasce = giorno > oggi() ? Object.keys(L.FASCE).filter(f => fasciaLibera(dati, f)) : [];
+  const liberi = giorno >= oggi() ? L.ore(giorno).filter(h => oraLibera(dati, h)) : [];
+  const fasce = giorno >= oggi() ? Object.keys(L.FASCE).filter(f => fasciaLibera(dati, f)) : [];
   return `${riepilogo()}${fasce.length ? `<h2>Senza orario preciso</h2><div class="fasce">${fasce.map(f => `<button class="btn" data-prenota-fascia="${f}">${L.NOMI[f]}</button>`).join('')}</div>` : ''}
     <h2>Orari liberi</h2>${liberi.map(h => libero(h)).join('') || '<p class="vuoto">Nessun orario prenotabile. Scegli un altro giorno.</p>'}
     ${voci.length ? '<h2>Le tue consegne</h2>' + voci.map(scheda).join('') : ''}`;
@@ -210,22 +215,21 @@ function settimana() {
       ? `<button class="apri-giorno" data-vai="${g}">${t}</button>` : t}${g === oggi() ? '<small>oggi</small>' : ''}${L.festivo(g) ? `<small class="festa">${esc(L.festivo(g))}</small>` : ''}</th>`; }).join('')}</tr></thead>
     <tbody>${L.ORE.map(h => `<tr><th>${fascia(h)}</th>${giorni.map(g => {
       const mia = sett[g].voci.find(v => h >= v.ora && h < v.ora + v.durata);
-      const td = `<td class="${g === oggi() ? 'col-oggi' : ''}${g < oggi() ? ' passato' : ''}">`;
+      const td = `<td class="${g === oggi() ? 'col-oggi' : ''}${g < oggi() || (!admin() && L.passata(g, h)) ? ' passato' : ''}">`;
       if (!L.ore(g).includes(h)) return `<td class="chiusa fuori ${g === oggi() ? 'col-oggi' : ''}"></td>`;
       if (mia) return `${td}<button class="mia ${admin() ? colore(mia.cliente_id) : 'c-mio'}${daDef(mia)} ${mia.blocco ? 'bloccata' : ''} ${mia.fatto ? 'fatto' : ''} ${nuova(mia.id) ? 'da-vedere' : ''}" data-apri="${mia.id}" data-g="${g}">
         <strong>${nuova(mia.id) ? '● ' : ''}${esc(mia.blocco ? 'Bloccato' : mia.nome)}${admin() && doppie(g, h) > 1 ? ' <i class="piu-uno">+1</i>' : ''}</strong>${admin() && !mia.blocco ? `<em class="neg">${esc(nomeNegozio(mia.cliente_id))}</em>` : ''}<span>${esc(mia.fascia && !mia.confermata ? L.NOMI[mia.fascia] : mia.indirizzo)}</span></button></td>`;
       if (admin() && sett[g].occupate.includes(h)) return `<td class="chiusa ${g === oggi() ? 'col-oggi' : ''}"></td>`;
       if (!admin()) {
         // degli altri negozi si sa solo che l'ora è occupata: nessun nome, nessun indirizzo
-        const prenotabile = g > oggi() && oraLibera(sett[g], h, 1, undefined, g);
-        if (sett[g].occupate.includes(h) || (!prenotabile && g > oggi())) return `${td}<span class="stato occupato"><span>Occupato</span></span></td>`;
-        if (g < oggi()) return `${td}</td>`;
-        if (!prenotabile) return `${td}<span class="stato libera"><span>Libero</span></span></td>`;
+        const via = L.passata(g, h);
+        if (sett[g].occupate.includes(h) || (!via && !oraLibera(sett[g], h, 1, undefined, g))) return `${td}<span class="stato occupato"><span>Occupato</span></span></td>`;
+        if (via) return `${td}</td>`;
       }
       return `${td}<button class="prenota" data-prenota="${h}" data-g="${g}" aria-label="Prenota ${esc(umano(g))}, ${fascia(h)}">+</button></td>`;
     }).join('')}</tr>`).join('')}</tbody></table></div>
     ${admin() ? '' : '<p class="chiave-fascia chiave-occupato">Grigio: occupato</p>'}${chiaveFascia}${admin() ? legenda() + '<p class="vuoto">Tocca un giorno per aprirlo, oppure un orario.</p>'
-      : '<p class="vuoto">Tocca un + per prenotare: si prenota da domani in poi. Puoi anche trascinare qui il tuo file Excel.</p>'}`;
+      : '<p class="vuoto">Tocca un + per prenotare: anche per oggi, negli orari non ancora iniziati. Puoi anche trascinare qui il tuo file Excel.</p>'}`;
 }
 
 // consegne a fascia senza orario confermato: colore ambra
@@ -670,8 +674,8 @@ async function analizza(wb) {
     if (g) giorno = g;
     if (!L.ore(giorno).length) throw new Error('Quel giorno è chiuso (domenica o festivo): scegli un altro giorno.');
     dati = await DB.giorno(giorno); disegna();
-    if (!admin() && giorno <= oggi()) throw new Error('Si prenota solo da domani in poi.');
-    bozza = L.assegna(voci.map(v => ({ ...v, fascia: L.fasciaDaTesto(v.preferenza) })), dati.occupate, giorno)
+    if (!admin() && giorno < oggi()) throw new Error('La data del file è già passata.');
+    bozza = L.assegna(voci.map(v => ({ ...v, fascia: L.fasciaDaTesto(v.preferenza) })), [...dati.occupate, ...passate(giorno)], giorno)
       .map(r => ({ ...r, quando: r.fascia || (r.ora === null ? '' : r.ora) }));
     anteprima(!g);
   }
@@ -721,6 +725,8 @@ async function entrato(u) {
   io = u;
   if (!io) return accesso();
   clienti = admin() ? await DB.clienti() : [];
+  // i negozi partono da oggi, se c'è ancora un orario da prenotare; altrimenti dal primo giorno aperto
+  if (!admin()) giorno = senzaDomenica(L.ore(oggi()).some(h => !L.passata(oggi(), h)) ? oggi() : piu(oggi(), 1));
   await carica();
 }
 

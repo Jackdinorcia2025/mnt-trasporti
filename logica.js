@@ -10,6 +10,12 @@
   const festivo = g => (g && FESTIVI[g.slice(5)]) || '';
   const ore = g => !g ? ORE : festivo(g) ? [] : dow(g) === 0 ? [] : dow(g) === 6 ? ORE.filter(h => h >= 9 && h < 15) : ORE;
 
+  // data e ora in Italia, qualunque sia il fuso del dispositivo
+  const roma = o => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', ...o }).format(new Date());
+  const oggi = () => roma({});
+  // l'ora h del giorno g è già iniziata? (alle 12:05 le 12 sono passate, le 13 no)
+  const passata = (g, h) => g < oggi() || (g === oggi() && h <= Number(roma({ hour: '2-digit', hourCycle: 'h23' })));
+
   // "9 10,30" -> [9, 10.5]  "ENTRO LE 12" -> [8, 12]  "DOPO LE 17" -> [17, 18]
   function finestra(testo) {
     const t = String(testo || '').toUpperCase();
@@ -155,6 +161,6 @@
     return 'giornata';
   }
 
-  const api = { festivo, ore, limiti, FASCE, NOMI, mobile, inFascia, ciSta, riordina, fasciaDaTesto, whatsapp, ORE, finestra, oreCompatibili, assegna, avvisi, leggiFoglio, testoMappa, tratte };
+  const api = { oggi, passata, festivo, ore, limiti, FASCE, NOMI, mobile, inFascia, ciSta, riordina, fasciaDaTesto, whatsapp, ORE, finestra, oreCompatibili, assegna, avvisi, leggiFoglio, testoMappa, tratte };
   if (typeof module !== 'undefined') module.exports = api; else root.L = api;
 })(this);

@@ -29,7 +29,7 @@ I dati sono finti e restano solo sul tuo dispositivo.
 
 ## Regole
 - Slot di un'ora dalle 8 alle 18. I negozi possono prenotare 1 o 2 ore.
-- I negozi prenotano, modificano e annullano solo da domani in poi, e vedono solo le proprie prenotazioni.
+- I negozi prenotano, modificano e annullano anche in giornata, finché l'ora della consegna non è iniziata, e vedono solo le proprie prenotazioni.
 - Il titolare vede tutto, blocca ore, modifica, segna le consegne fatte e apre il giro.
 - Excel: stesse colonne del file di esempio (ORARIO, CLIENTE, INDIRIZZO...). Si importa dopo un'anteprima.
 
