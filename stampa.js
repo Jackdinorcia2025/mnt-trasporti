@@ -1,4 +1,4 @@
-// Stampa e PDF delle giornate di consegna (negozi). Foglio stampato e PDF nascono dagli stessi dati: righeStampa().
+// Stampa e PDF delle giornate di consegna: il negozio ha le sue, il titolare quelle di tutti o di un negozio. Foglio stampato e PDF nascono dagli stessi dati: righeStampa().
 const MAX_GIORNI = 62;
 const dataLunga = g => new Date(g + 'T12:00:00Z').toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const dataCorta = g => g.split('-').reverse().join('/');
@@ -6,7 +6,7 @@ const maiuscola = t => t.charAt(0).toUpperCase() + t.slice(1);
 const quante = n => `${n} ${n === 1 ? 'consegna' : 'consegne'}`;
 const periodoTesto = r => r.da === r.a ? maiuscola(dataLunga(r.da)) : `Dal ${dataCorta(r.da)} al ${dataCorta(r.a)}`;
 
-let resoconto = null, letturaStampa = 0;   // { da, a, voci } pronto da stampare
+let resoconto = null, letturaStampa = 0;   // { da, a, voci, titolo, tutti } pronto da stampare
 
 function moduloStampa() {
   if (DB.offline()) return avviso('Sei senza rete: per stampare serve la connessione.');
@@ -16,6 +16,8 @@ function moduloStampa() {
       <button type="button" data-periodo="${lun}|${piu(lun, 5)}">Settimana ${Number(lun.slice(8))}–${Number(piu(lun, 5).slice(8))}</button></div>
     <div class="dal-al"><label>Dal<input type="date" name="da" value="${sett_ ? lun : giorno}" required></label>
       <label>Al<input type="date" name="a" value="${sett_ ? piu(lun, 5) : giorno}" required></label></div>
+    ${admin() ? `<label>Negozio<select name="negozio"><option value="">Tutti i negozi</option>
+      ${negozi().map(c => `<option value="${c.id}">${esc(c.nome)}</option>`).join('')}<option value="${io.id}">${esc(io.nome)} (titolare)</option></select></label>` : ''}
     <p id="stampa-stato" role="status"></p>
     <button type="button" class="btn primary" data-stampa disabled>Stampa</button>
     <button type="button" class="btn" data-pdf disabled>Scarica PDF</button>
@@ -25,7 +27,7 @@ function moduloStampa() {
 
 // legge le consegne del periodo appena cambiano le date, così i pulsanti rispondono subito
 async function leggiPeriodo() {
-  const f = $('#stampaform'), da = f.da.value, a = f.a.value, n = ++letturaStampa;
+  const f = $('#stampaform'), da = f.da.value, a = f.a.value, negozio = f.negozio ? f.negozio.value : '', n = ++letturaStampa;
   const stato = f.querySelector('#stampa-stato'), tasti = f.querySelectorAll('[data-stampa],[data-pdf]');
   resoconto = null; tasti.forEach(b => { b.disabled = true; });
   f.querySelectorAll('[data-periodo]').forEach(b => b.setAttribute('aria-pressed', b.dataset.periodo === da + '|' + a));
@@ -34,11 +36,12 @@ async function leggiPeriodo() {
   if (piu(da, MAX_GIORNI) <= a) { stato.textContent = 'Scegli al massimo due mesi alla volta.'; return; }
   stato.textContent = 'Leggo le consegne…';
   try {
-    const voci = await DB.periodo(da, a);
+    const voci = await DB.periodo(da, a, negozio);
     if (n !== letturaStampa || !f.isConnected) return;
     stato.textContent = voci.length ? quante(voci.length) + ' da stampare.' : 'Nessuna consegna in questo periodo.';
     if (!voci.length) return;
-    resoconto = { da, a, voci }; tasti.forEach(b => { b.disabled = false; });
+    const tutti = admin() && !negozio;
+    resoconto = { da, a, voci, tutti, titolo: tutti ? 'tutti i negozi' : negozio ? nomeNegozio(negozio) : io.nome }; tasti.forEach(b => { b.disabled = false; });
   } catch (e) { if (n === letturaStampa && f.isConnected) stato.textContent = e.message; }
 }
 
@@ -47,8 +50,10 @@ function righeStampa(voci) {
   const giorni = {};
   [...voci].sort((x, y) => x.giorno.localeCompare(y.giorno) || x.ora - y.ora).forEach(p => {
     (giorni[p.giorno] = giorni[p.giorno] || []).push({
-      quando: (p.fascia && !p.confermata ? L.NOMI[p.fascia] : `${ora2(p.ora)}–${ora2(p.ora + p.durata)}`) + (p.fatto ? '\nConsegnata' : ''),
-      nome: p.nome, telefono: p.telefono || '',
+      // orario da confermare: il negozio vede solo la fascia, il titolare anche l'ora provvisoria
+      quando: (p.fascia && !p.confermata && !admin() ? L.NOMI[p.fascia] : `${ora2(p.ora)}–${ora2(p.ora + p.durata)}`)
+        + (p.fascia && !p.confermata && admin() ? `\n${L.NOMI[p.fascia]}, da confermare` : '') + (p.fatto ? '\nConsegnata' : ''),
+      negozio: admin() ? nomeNegozio(p.cliente_id) : '', nome: p.nome, telefono: p.telefono || '',
       indirizzo: [p.indirizzo, p.comune].filter(Boolean).join('\n'),
       articoli: pezziDi(p).map(x => (x.q > 1 ? x.q + '× ' : '') + nomeArt(x.a) + (x.p ? ' ' + x.p + '"' : '')).join('\n'),
       note: [p.montaggio && 'Montaggio a incasso', p.ritiro && 'Ritiro usato',
@@ -58,8 +63,10 @@ function righeStampa(voci) {
   });
   return Object.entries(giorni).map(([g, righe]) => ({ giorno: g, righe }));
 }
-const COLONNE = ['Orario', 'Cliente', 'Indirizzo', 'Articoli', 'Servizi e note'];
-const nomeFile = r => `Consegne ${io.nome} ${r.da}${r.a === r.da ? '' : ' - ' + r.a}`.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
+// colonne: titolo, larghezza in mm (l'ultima prende il resto). "Negozio" solo quando si stampano tutti insieme
+const colonne = r => r.tutti ? [['Orario', 25], ['Negozio', 28], ['Cliente', 34], ['Indirizzo', 35], ['Articoli', 32], ['Servizi e note', 32]]
+  : [['Orario', 25], ['Cliente', 40], ['Indirizzo', 42], ['Articoli', 38], ['Servizi e note', 41]];
+const nomeFile = r => `Consegne ${r.titolo} ${r.da}${r.a === r.da ? '' : ' - ' + r.a}`.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
 const stampatoIl = () => 'Aggiornato al ' + new Date().toLocaleString('it-IT', { timeZone: 'Europe/Rome', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 /* ---------- stampa ---------- */
@@ -71,13 +78,14 @@ function fineStampa() {
 async function stampa() {
   const r = resoconto;
   if (!r) return;
+  const col = colonne(r);
   let el = $('#stampa');
   if (!el) { el = document.createElement('div'); el.id = 'stampa'; document.body.append(el); }
-  el.innerHTML = `<div class="st-testa"><img src="logo-barra.png" alt="MNT Trasporti"><div><h1>Consegne di ${esc(io.nome)}</h1>
+  el.innerHTML = `<div class="st-testa"><img src="logo-barra.png" alt="MNT Trasporti"><div><h1>Consegne di ${esc(r.titolo)}</h1>
       <p>${esc(periodoTesto(r))} · ${quante(r.voci.length)}</p><p>${esc(stampatoIl())}</p></div></div>
-    ${righeStampa(r.voci).map(d => `<table><colgroup><col style="width:14%"><col style="width:21%"><col style="width:22%"><col style="width:20%"><col></colgroup><thead><tr><th colspan="5" class="st-giorno">${esc(maiuscola(dataLunga(d.giorno)))} · ${quante(d.righe.length)}</th></tr>
-      <tr>${COLONNE.map(c => `<th>${c}</th>`).join('')}</tr></thead>
-      <tbody>${d.righe.map(x => `<tr><td><b>${esc(x.quando)}</b></td><td><b>${esc(x.nome)}</b>\n${esc(x.telefono)}</td><td>${esc(x.indirizzo)}</td><td>${esc(x.articoli)}</td><td>${esc(x.note)}</td></tr>`).join('')}</tbody></table>`).join('')}`;
+    ${righeStampa(r.voci).map(d => `<table><colgroup>${col.map(c => `<col style="width:${c[1] / 1.86}%">`).join('')}</colgroup><thead><tr><th colspan="${col.length}" class="st-giorno">${esc(maiuscola(dataLunga(d.giorno)))} · ${quante(d.righe.length)}</th></tr>
+      <tr>${col.map(c => `<th>${c[0]}</th>`).join('')}</tr></thead>
+      <tbody>${d.righe.map(x => `<tr><td><b>${esc(x.quando)}</b></td>${r.tutti ? `<td>${esc(x.negozio)}</td>` : ''}<td><b>${esc(x.nome)}</b>\n${esc(x.telefono)}</td><td>${esc(x.indirizzo)}</td><td>${esc(x.articoli)}</td><td>${esc(x.note)}</td></tr>`).join('')}</tbody></table>`).join('')}`;
   await el.querySelector('img').decode().catch(() => {});
   chiudi();
   // il titolo diventa il nome del file se dalla stampa si sceglie "Salva come PDF"
@@ -114,7 +122,7 @@ async function creaPdf(r) {
   doc.setProperties({ title: nomeFile(r) });
   try { const img = await immagine('logo-barra.png'); doc.addImage(img, 'PNG', M, 10, 16 * img.width / img.height, 16); } catch (e) {}
   const destra = (t, y, dim, stile, colore) => { doc.setFont('helvetica', stile); doc.setFontSize(dim); doc.setTextColor(colore); doc.text(perPdf(t), W - M, y, { align: 'right' }); };
-  let titolo = 'Consegne di ' + io.nome;
+  let titolo = 'Consegne di ' + r.titolo;
   doc.setFont('helvetica', 'bold'); doc.setFontSize(15);
   const largo = W - 2 * M - 58;
   if (doc.getTextWidth(perPdf(titolo)) > largo) titolo = doc.splitTextToSize(perPdf(titolo), largo)[0] + '…';
@@ -128,11 +136,11 @@ async function creaPdf(r) {
     doc.text(perPdf(`${maiuscola(dataLunga(d.giorno))} · ${quante(d.righe.length)}`), M, y);
     doc.autoTable({
       startY: y + 2.5, margin: { left: M, right: M, top: 14, bottom: 16 }, theme: 'grid', rowPageBreak: 'avoid',
-      head: [COLONNE],
-      body: d.righe.map(x => [x.quando, x.nome + (x.telefono ? '\n' + x.telefono : ''), x.indirizzo, x.articoli, x.note].map(perPdf)),
+      head: [colonne(r).map(c => c[0])],
+      body: d.righe.map(x => [x.quando, ...(r.tutti ? [x.negozio] : []), x.nome + (x.telefono ? '\n' + x.telefono : ''), x.indirizzo, x.articoli, x.note].map(perPdf)),
       styles: { font: 'helvetica', fontSize: 9, cellPadding: 2, textColor: '#17222E', lineColor: '#C9D0C5', lineWidth: 0.2, overflow: 'linebreak' },
       headStyles: { fillColor: '#E3F1DC', textColor: '#1E5A18', fontStyle: 'bold' },
-      columnStyles: { 0: { cellWidth: 25, fontStyle: 'bold' }, 1: { cellWidth: 40 }, 2: { cellWidth: 42 }, 3: { cellWidth: 38 } }
+      columnStyles: Object.fromEntries(colonne(r).map((c, i) => [i, { cellWidth: c[1], fontStyle: i ? 'normal' : 'bold' }]))
     });
     y = doc.lastAutoTable.finalY + 11;
   }

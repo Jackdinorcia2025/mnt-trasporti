@@ -58,6 +58,22 @@
     return a;
   }
 
+  // cifra in euro scritta all'italiana: "450", "450,50", "1.250,00", "€ 90" -> numero; null se non è una cifra
+  function importo(v) {
+    if (typeof v === 'number') return v > 0 && v < 100000 ? Math.round(v * 100) / 100 : null;
+    let s = String(v ?? '').replace(/€|euro?/gi, '').replace(/\s/g, '');
+    if (s.includes(',')) { if (!/^(\d+|\d{1,3}(\.\d{3})+),\d{0,2}$/.test(s)) return null; s = s.replace(/\./g, '').replace(',', '.'); }
+    else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+    else if (!/^\d+(\.\d{1,2})?$/.test(s)) return null;
+    const n = Number(s);
+    return n > 0 && n < 100000 ? n : null;
+  }
+  // 1250.5 -> "1.250,50 €", 450 -> "450 €"
+  const euro = n => {
+    const [i, d] = n.toFixed(2).split('.');
+    return i.replace(/\B(?=(\d{3})+$)/g, '.') + (d === '00' ? '' : ',' + d) + ' €';
+  };
+
   const pulisci = v => (v === undefined || v === null) ? '' : String(v).trim();
 
   // righe = matrice di celle (SheetJS con header:1, raw:true)
@@ -84,11 +100,13 @@
     }
     const voci = righe.slice(iTesta + 1).map(r => {
       const g = k => c[k] < 0 ? '' : pulisci((r || [])[c[k]]);
+      // "1" nel file vuol dire sì, non un euro
+      const cifra = g('incasso') === '1' ? null : importo((r || [])[c.incasso]);
       return {
         nome: g('nome'), indirizzo: g('indirizzo'), comune: g('comune'), telefono: g('telefono'),
-        articolo: g('articolo'), ritiro: /^S/i.test(g('ritiro')), incasso: /^\s*(no|0)?\s*$/i.test(g('incasso')) ? 'NO' : 'SI',
-        // un importo scritto nel file non va perso: finisce nelle note
-        note: [g('note'), /^\s*(no|0|1|s[iì]?)?\s*$/i.test(g('incasso')) ? '' : 'Incasso: ' + g('incasso')].filter(Boolean).join(' - '), preferenza: g('orario')
+        articolo: g('articolo'), ritiro: /^S/i.test(g('ritiro')), incasso: /^\s*(no|0)?\s*$/i.test(g('incasso')) ? 'NO' : cifra ? euro(cifra) : 'SI',
+        // un incasso scritto a parole non va perso: finisce nelle note
+        note: [g('note'), cifra || /^\s*(no|0|1|s[iì]?)?\s*$/i.test(g('incasso')) ? '' : 'Incasso: ' + g('incasso')].filter(Boolean).join(' - '), preferenza: g('orario')
       };
     }).filter(v => v.nome && v.indirizzo);
     return { giorno, voci };
@@ -161,6 +179,6 @@
     return 'giornata';
   }
 
-  const api = { oggi, passata, festivo, ore, limiti, FASCE, NOMI, mobile, inFascia, ciSta, riordina, fasciaDaTesto, whatsapp, ORE, finestra, oreCompatibili, assegna, avvisi, leggiFoglio, testoMappa, tratte };
+  const api = { oggi, passata, festivo, ore, limiti, FASCE, NOMI, mobile, inFascia, ciSta, riordina, fasciaDaTesto, importo, euro, whatsapp, ORE, finestra, oreCompatibili, assegna, avvisi, leggiFoglio, testoMappa, tratte };
   if (typeof module !== 'undefined') module.exports = api; else root.L = api;
 })(this);

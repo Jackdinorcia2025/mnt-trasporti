@@ -376,3 +376,5 @@ dialog .pollici .pol-altro{margin:0;height:36px;min-height:36px;padding:0 8px;wi
   #stampa thead tr:last-child th{background:#E3F1DC;color:#1E5A18;print-color-adjust:exact;-webkit-print-color-adjust:exact}
   #stampa th.st-giorno{border:0;padding:0 0 1.5mm;font-size:12pt;color:#2F7D27;width:auto}
 }
+.solo-telefono{display:none!important}
+@media (max-width:600px){.solo-telefono{display:block!important}.non-telefono{display:none!important}}

@@ -322,7 +322,7 @@ function menuUtente() {
   return `<details class="menu"><summary aria-label="Menu di ${esc(io.nome)}"><span class="avatar" aria-hidden="true">${esc(io.nome.trim().charAt(0).toUpperCase())}</span><span class="chi">${esc(io.nome)}</span></summary>
     <div class="voci"><div class="intesta"><strong>${esc(io.nome)}</strong><span>${admin() ? 'Titolare' : 'Negozio'}</span></div>
       ${puoInstallare() ? '<button data-installa>Installa l\'app</button>' : ''}
-      ${admin() ? '<button data-email-negozi>Email dei negozi</button><button data-backup>Copia su Google Calendar</button>' : ''}
+      ${admin() ? '<button class="solo-telefono" data-apri-stampa>Stampa / PDF</button><button data-email-negozi>Email dei negozi</button><button data-backup>Copia su Google Calendar</button>' : ''}
       <button data-password>Cambia password</button>
       <button data-esci>Esci</button></div></details>`;
 }
@@ -353,7 +353,7 @@ function disegna() {
         `<button data-vista="${v}" aria-pressed="${v === vistaAttuale()}">${v === 'giorno' ? 'Giorno' : 'Settimana'}</button>`).join('')}</div>
       <div class="azioni-top">
         <label class="btn">Carica Excel<input type="file" id="excel" accept=".xlsx,.xls,.csv" class="nascosto"></label>
-        ${admin() ? '' : '<button class="btn" data-apri-stampa>Stampa / PDF</button>'}
+        <button class="btn ${admin() ? 'non-telefono' : ''}" data-apri-stampa>Stampa / PDF</button>
         ${admin() && !vistaSett ? '<button class="btn primary solo-stretto" data-giro>Giro del giorno</button>' : ''}
         ${nuove.length ? `<button class="btn avvisi" data-nuove>Nuove: ${nuove.length}</button>` : ''}
         ${ricevuti.length ? `<button class="btn avvisi" data-ricevuti>Excel email: ${ricevuti.length}</button>` : ''}
@@ -471,6 +471,8 @@ document.addEventListener('input', e => {
   e.target.closest('.pollici').querySelectorAll('.pol').forEach(p => p.classList.toggle('on', Number(p.dataset.val) === x.p));
   disegnaScelti(f.querySelector('.articoli'), pezzi);
 });
+// la cifra già salvata, senza il simbolo; vuota se era segnato solo "SI"
+const cifraDi = t => { const n = L.importo(t); return n ? L.euro(n).replace(' €', '') : ''; };
 const conIncasso = t => !!t && !/^\s*(no|0)?\s*$/i.test(t);
 
 // riconosce il comune anche se scritto in maiuscolo o come "BO"
@@ -551,6 +553,7 @@ function modulo(ora, p) {
     <label class="check"><input type="checkbox" name="montaggio" ${v.montaggio ? 'checked' : ''}> Montaggio a incasso</label>
     <label class="check"><input type="checkbox" name="ritiro" ${v.ritiro ? 'checked' : ''}> Ritiro dell'usato</label>
     <label class="check"><input type="checkbox" name="incasso" ${conIncasso(v.incasso) ? 'checked' : ''}> Incasso alla consegna</label>
+    <label class="solo-incasso" ${conIncasso(v.incasso) ? '' : 'hidden'}>Cifra da incassare in euro (obbligatoria)<input name="cifra" value="${esc(cifraDi(v.incasso))}" inputmode="decimal" maxlength="12" autocomplete="off" placeholder="Es. 450,00" ${conIncasso(v.incasso) ? 'required' : ''}></label>
     <label>Note<textarea name="note" rows="3" maxlength="500" placeholder="Es. piano, ascensore, citofono, cosa sapere prima di arrivare">${esc(v.note)}</textarea></label>
     <button class="btn primary">${p ? 'Salva le modifiche' : 'Salva'}</button><button type="button" class="btn" data-chiudi>Chiudi</button></form>`);
   aggiornaArticoli($('#modulo .articoli'));
@@ -721,6 +724,7 @@ function anteprima(senzaData) {
       ${L.avvisi(r).length ? `<div class="warn">⚠ ${esc(L.avvisi(r).join(', '))}</div>` : ''}
       ${r.quando === '' ? '<div class="warn">⚠ nessun posto nella fascia richiesta</div>' : ''}
       ${telOk(r.telefono) ? '' : `<label class="tel-manca">Telefono mancante (obbligatorio)<input name="t${i}" type="tel" maxlength="40" inputmode="tel" autocomplete="off" placeholder="Scrivi il numero"></label>`}
+      ${r.incasso === 'SI' ? `<label class="tel-manca">Cifra da incassare in euro (obbligatoria)<input name="c${i}" inputmode="decimal" maxlength="12" autocomplete="off" placeholder="Es. 450,00"></label>` : conIncasso(r.incasso) ? `<div class="sub">Incasso: ${esc(r.incasso)}</div>` : ''}
       <select name="o${i}" aria-label="Quando per ${esc(r.nome)}"><option value="">Non importare</option>
       ${Object.keys(L.FASCE).filter(f => fasciaLibera(dati, f)).map(f => `<option value="${f}" ${f === r.quando ? 'selected' : ''}>${L.NOMI[f]}</option>`).join('')}
       ${L.ore(giorno).filter(h => oraLibera(dati, h)).map(h => `<option value="${h}" ${h === r.quando ? 'selected' : ''}>${fascia(h)}</option>`).join('')}</select></fieldset>`).join('')}
@@ -870,6 +874,11 @@ document.addEventListener('change', e => {
   // la durata si sceglie solo con un orario preciso
   if (e.target.name === 'quando') e.target.form.querySelector('.solo-preciso').hidden = !!L.FASCE[e.target.value];
   if (e.target.name === 'data_consegna') return cambiaGiorno(e.target.form);
+  if (e.target.name === 'incasso' && e.target.form.id === 'modulo') {
+    const f = e.target.form, si = e.target.checked;
+    f.querySelector('.solo-incasso').hidden = !si; f.cifra.required = si;
+    if (si) f.cifra.focus();
+  }
   if (e.target.name === 'comune' && e.target.form.id === 'modulo') {
     const f = e.target.form, a = e.target.value === ALTRO;
     f.querySelector('.solo-altro').hidden = !a; f.comune_altro.required = a;
@@ -917,7 +926,7 @@ document.addEventListener('submit', async e => {
   let ok, fatta = 'Salvato';
   if (f.id === 'modulo') {
     const prima = dati.voci.find(x => x.id === f.dataset.id);
-    const { quando, durata, comune_altro, negozio, data_consegna, ...resto } = v;
+    const { quando, durata, comune_altro, negozio, data_consegna, cifra, ...resto } = v;
     const g = f.dataset.del, spostata = !!prima && g !== giorno;
     if (admin()) { if (!negozio) return avviso('Scegli il negozio.'); resto.cliente_id = negozio; }
     const pezzi = leggiPezzi(f).filter(x => x.q > 0)
@@ -929,17 +938,21 @@ document.addEventListener('submit', async e => {
     resto.comune = comuneNoto(comuneForm(f));
     if (!resto.comune) return avviso('Scrivi il nome del comune.');
     if (resto.telefono.replace(/\D/g, '').length < 6) return avviso('Il numero di telefono è obbligatorio.');
+    const daIncassare = 'incasso' in v ? L.importo(cifra) : null;
+    if ('incasso' in v && !daIncassare) { f.cifra.focus(); return avviso('Scrivi la cifra da incassare, per esempio 450 oppure 450,50.'); }
     // se l'orario non è stato toccato non si rimanda: resta valido anche se il titolare l'ha confermato nel frattempo
     const stessoQuando = prima && !spostata && quando === f.dataset.quando && (L.FASCE[quando] || Number(durata) === prima.durata);
     const p = await conPosizione({ ...resto, ...(stessoQuando ? {} : quandoDati(quando, durata, spostata ? null : prima, g)), ...(spostata ? { giorno: g } : {}), ritiro: 'ritiro' in v,
-      incasso: !('incasso' in v) ? 'NO' : prima && conIncasso(prima.incasso) ? prima.incasso : 'SI' }, prima);
+      incasso: daIncassare ? L.euro(daIncassare) : 'NO' }, prima);
     ok = await prova(() => f.dataset.id ? DB.modifica(f.dataset.id, p) : DB.aggiungi([{ ...p, giorno, cliente_id: admin() ? negozio : io.id }]));
     if (ok && spostata) { giorno = g; fatta = 'Spostata a ' + umano(g); }
   } else {
     const lista = bozza.map(({ quando, ...r }, i) => v['o' + i] === '' ? null
-      : { ...r, telefono: telOk(r.telefono) ? r.telefono : String(v['t' + i] || '').trim(), giorno, cliente_id: v.cliente || io.id, ...quandoDati(v['o' + i], 1) }).filter(Boolean);
+      : { ...r, telefono: telOk(r.telefono) ? r.telefono : String(v['t' + i] || '').trim(), giorno, cliente_id: v.cliente || io.id, ...quandoDati(v['o' + i], 1), ...(r.incasso === 'SI' ? { incasso: L.importo(v['c' + i]) ? L.euro(L.importo(v['c' + i])) : 'SI' } : {}) }).filter(Boolean);
     const senza = lista.find(r => !telOk(r.telefono));
     if (senza) return avviso('Manca il telefono di ' + senza.nome + ': scrivilo, oppure scegli "Non importare".');
+    const senzaCifra = lista.find(r => r.incasso === 'SI');
+    if (senzaCifra) return avviso('Manca la cifra da incassare per ' + senzaCifra.nome + ': scrivila, per esempio 450 oppure 450,50.');
     if (!lista.length) return avviso('Nessuna riga selezionata.');
     const rid = ricevutoId;
     ok = await prova(() => DB.aggiungi(lista)); // tutto o niente

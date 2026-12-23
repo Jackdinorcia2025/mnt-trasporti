@@ -81,5 +81,9 @@ Capodanno (1 gen), Epifania (6 gen), Natale (25 dic) e Santo Stefano (26 dic) so
 ## Più pezzi e modifiche dei negozi
 Lanciare **aggiornamento-negozi.sql** (contiene anche aggiornamento-articolo.sql) prima di caricare questa versione. Se un negozio modifica una prenotazione, il titolare la ritrova tra le "Nuove" con il segno "Modificata".
 
-## Stampa e PDF (negozi)
+## Stampa e PDF
 Il pulsante **Stampa / PDF** in alto fa scegliere un giorno, la settimana o un periodo (massimo due mesi) e stampa le consegne del negozio oppure le salva in PDF. Nessun SQL da lanciare. File nuovi: **stampa.js** e **pdf.js** (quest'ultimo si scarica solo al primo PDF).
+Il titolare ha lo stesso pulsante (sul telefono è nel menu personale) e sceglie se stampare tutti i negozi insieme o uno solo.
+
+## Incasso
+Se è segnato "Incasso alla consegna", la cifra in euro è obbligatoria. Vale anche per gli Excel: se nel file c'è solo "SI", l'anteprima chiede la cifra prima di prenotare.

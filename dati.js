@@ -68,8 +68,9 @@
           voci: tutte.filter(p => io.ruolo === 'admin' || p.cliente_id === io.id).map(p => ({ ...p }))
         };
       },
-      async periodo(da, a) {
-        return memoria.filter(p => p.giorno >= da && p.giorno <= a && !p.blocco && p.cliente_id === io.id).map(p => ({ ...p }));
+      async periodo(da, a, negozio) {
+        const chi = io.ruolo === 'admin' ? negozio : io.id;
+        return memoria.filter(p => p.giorno >= da && p.giorno <= a && !p.blocco && (!chi || p.cliente_id === chi)).map(p => ({ ...p }));
       },
       async conferma(orari) {
         const giorni = new Set();
@@ -198,10 +199,19 @@
           return leggi('g' + g) || { voci: [], stato: [], occupate: [], senzaDati: true };
         }
       },
-      // consegne di chi è entrato, dal giorno "da" al giorno "a" compresi (per la stampa)
-      async periodo(da, a) {
-        return scrittura(async () => ok(await sb.from('prenotazioni').select('*').eq('blocco', false).eq('cliente_id', io.id)
-          .gte('giorno', da).lte('giorno', a).order('giorno').order('ora')));
+      // consegne dal giorno "da" al giorno "a" compresi (per la stampa): il negozio ha solo le sue, il titolare tutte o quelle di un negozio
+      async periodo(da, a, negozio) {
+        const chi = io.ruolo === 'admin' ? negozio : io.id, PAGINA = 1000;   // il database dà al massimo 1000 righe per volta
+        return scrittura(async () => {
+          const tutte = [];
+          for (;;) {
+            let q = sb.from('prenotazioni').select('*').eq('blocco', false).gte('giorno', da).lte('giorno', a);
+            if (chi) q = q.eq('cliente_id', chi);
+            const r = ok(await q.order('giorno').order('ora').order('id').range(tutte.length, tutte.length + PAGINA - 1));
+            tutte.push(...r);
+            if (r.length < PAGINA) return tutte;
+          }
+        });
       },
       async nuove(dopo) {
         try {
