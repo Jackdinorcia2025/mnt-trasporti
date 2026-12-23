@@ -68,6 +68,9 @@
           voci: tutte.filter(p => io.ruolo === 'admin' || p.cliente_id === io.id).map(p => ({ ...p }))
         };
       },
+      async periodo(da, a) {
+        return memoria.filter(p => p.giorno >= da && p.giorno <= a && !p.blocco && p.cliente_id === io.id).map(p => ({ ...p }));
+      },
       async conferma(orari) {
         const giorni = new Set();
         tutto(() => orari.forEach(o => {
@@ -194,6 +197,11 @@
           fuoriRete = true;
           return leggi('g' + g) || { voci: [], stato: [], occupate: [], senzaDati: true };
         }
+      },
+      // consegne di chi è entrato, dal giorno "da" al giorno "a" compresi (per la stampa)
+      async periodo(da, a) {
+        return scrittura(async () => ok(await sb.from('prenotazioni').select('*').eq('blocco', false).eq('cliente_id', io.id)
+          .gte('giorno', da).lte('giorno', a).order('giorno').order('ora')));
       },
       async nuove(dopo) {
         try {

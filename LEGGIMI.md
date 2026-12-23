@@ -29,7 +29,7 @@ I dati sono finti e restano solo sul tuo dispositivo.
 
 ## Regole
 - Slot di un'ora dalle 8 alle 18. I negozi possono prenotare 1 o 2 ore.
-- I negozi prenotano, modificano e annullano anche in giornata, finché l'ora della consegna non è iniziata, e vedono solo le proprie prenotazioni.
+- I negozi prenotano, modificano (tutto, anche giorno e orario) e annullano anche in giornata, finché l'ora della consegna non è iniziata, e vedono solo le proprie prenotazioni.
 - Il titolare vede tutto, blocca ore, modifica, segna le consegne fatte e apre il giro.
 - Excel: stesse colonne del file di esempio (ORARIO, CLIENTE, INDIRIZZO...). Si importa dopo un'anteprima.
 
@@ -80,3 +80,6 @@ Capodanno (1 gen), Epifania (6 gen), Natale (25 dic) e Santo Stefano (26 dic) so
 
 ## Più pezzi e modifiche dei negozi
 Lanciare **aggiornamento-negozi.sql** (contiene anche aggiornamento-articolo.sql) prima di caricare questa versione. Se un negozio modifica una prenotazione, il titolare la ritrova tra le "Nuove" con il segno "Modificata".
+
+## Stampa e PDF (negozi)
+Il pulsante **Stampa / PDF** in alto fa scegliere un giorno, la settimana o un periodo (massimo due mesi) e stampa le consegne del negozio oppure le salva in PDF. Nessun SQL da lanciare. File nuovi: **stampa.js** e **pdf.js** (quest'ultimo si scarica solo al primo PDF).
