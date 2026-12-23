@@ -378,3 +378,4 @@ dialog .pollici .pol-altro{margin:0;height:36px;min-height:36px;padding:0 8px;wi
 }
 .solo-telefono{display:none!important}
 @media (max-width:600px){.solo-telefono{display:block!important}.non-telefono{display:none!important}}
+.versione{display:block;padding:6px 12px 4px;color:var(--muto);font-size:12px}

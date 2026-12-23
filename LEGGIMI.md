@@ -62,7 +62,7 @@ Domenica chiusa; sabato 6 slot (9-15); lunedì-venerdì 9-19. Eseguire **aggiorn
 Orari 9-19: eseguire **aggiornamento-orari.sql** dopo aggiornamento-sabato.sql.
 
 ## Aggiornamenti automatici
-Ad ogni aggiornamento va caricato anche **versione.json** (cambia il numero dentro). I terminali lo controllano ogni minuto e all'apertura: se è diverso, si ricaricano da soli appena non c'è una finestra aperta. La prima volta che si passa a questa versione serve un normale Ctrl+F5 / riapertura dell'app.
+Ad ogni aggiornamento il numero di versione va cambiato in tre punti: **versione.json**, `VERSIONE` in cima ad app.js e i `?v=` in index.html. Il numero in uso si legge in fondo al menu personale. I terminali lo controllano ogni minuto e all'apertura: se è diverso, si ricaricano da soli appena non c'è una finestra aperta. La prima volta che si passa a questa versione serve un normale Ctrl+F5 / riapertura dell'app.
 
 ## Uso senza rete, telefono obbligatorio, altro comune
 - **Senza rete**: dopo la prima apertura con segnale, l'app resta salvata sul dispositivo. Se in furgone manca il segnale si apre lo stesso e mostra l'ultimo giro scaricato (con l'avviso "Senza rete"); Chiama e Naviga funzionano dai dati salvati. Prenotare o modificare richiede la connessione. Aprire l'app almeno una volta con segnale ogni mattina.

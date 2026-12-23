@@ -56,16 +56,23 @@ function righeStampa(voci) {
       negozio: admin() ? nomeNegozio(p.cliente_id) : '', nome: p.nome, telefono: p.telefono || '',
       indirizzo: [p.indirizzo, p.comune].filter(Boolean).join('\n'),
       articoli: pezziDi(p).map(x => (x.q > 1 ? x.q + '× ' : '') + nomeArt(x.a) + (x.p ? ' ' + x.p + '"' : '')).join('\n'),
+      // le consegne più vecchie possono avere l'incasso senza la cifra
+      incasso: !conIncasso(p.incasso) ? '' : /^s[iì]$/i.test(p.incasso) ? 'Sì (cifra non indicata)' : p.incasso,
       note: [p.montaggio && 'Montaggio a incasso', p.ritiro && 'Ritiro usato',
-        conIncasso(p.incasso) && (/^s[iì]$/i.test(p.incasso) ? 'Incasso alla consegna' : 'Incasso: ' + p.incasso),
         p.preferenza && 'Richiesto: ' + p.preferenza, p.note].filter(Boolean).join('\n')
     });
   });
-  return Object.entries(giorni).map(([g, righe]) => ({ giorno: g, righe }));
+  return Object.entries(giorni).map(([g, righe]) => ({ giorno: g, righe, titolo: `${maiuscola(dataLunga(g))} · ${quante(righe.length)}${totaleIncassi(righe)}` }));
+}
+// " · incassi 530 €", con l'avviso se di qualche consegna manca la cifra
+function totaleIncassi(righe) {
+  const con = righe.filter(x => x.incasso), cifre = con.map(x => L.importo(x.incasso)).filter(Boolean), senza = con.length - cifre.length;
+  if (!con.length) return '';
+  return ' · incassi ' + [cifre.length && L.euro(cifre.reduce((a, b) => a + b, 0)), senza && senza + ' senza cifra'].filter(Boolean).join(' + ');
 }
 // colonne: titolo, larghezza in mm (l'ultima prende il resto). "Negozio" solo quando si stampano tutti insieme
-const colonne = r => r.tutti ? [['Orario', 25], ['Negozio', 28], ['Cliente', 34], ['Indirizzo', 35], ['Articoli', 32], ['Servizi e note', 32]]
-  : [['Orario', 25], ['Cliente', 40], ['Indirizzo', 42], ['Articoli', 38], ['Servizi e note', 41]];
+const colonne = r => r.tutti ? [['Orario', 24], ['Negozio', 24], ['Cliente', 30], ['Indirizzo', 31], ['Articoli', 28], ['Incasso', 22], ['Servizi e note', 27]]
+  : [['Orario', 25], ['Cliente', 35], ['Indirizzo', 37], ['Articoli', 34], ['Incasso', 22], ['Servizi e note', 33]];
 const nomeFile = r => `Consegne ${r.titolo} ${r.da}${r.a === r.da ? '' : ' - ' + r.a}`.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
 const stampatoIl = () => 'Aggiornato al ' + new Date().toLocaleString('it-IT', { timeZone: 'Europe/Rome', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
@@ -83,9 +90,9 @@ async function stampa() {
   if (!el) { el = document.createElement('div'); el.id = 'stampa'; document.body.append(el); }
   el.innerHTML = `<div class="st-testa"><img src="logo-barra.png" alt="MNT Trasporti"><div><h1>Consegne di ${esc(r.titolo)}</h1>
       <p>${esc(periodoTesto(r))} · ${quante(r.voci.length)}</p><p>${esc(stampatoIl())}</p></div></div>
-    ${righeStampa(r.voci).map(d => `<table><colgroup>${col.map(c => `<col style="width:${c[1] / 1.86}%">`).join('')}</colgroup><thead><tr><th colspan="${col.length}" class="st-giorno">${esc(maiuscola(dataLunga(d.giorno)))} · ${quante(d.righe.length)}</th></tr>
+    ${righeStampa(r.voci).map(d => `<table><colgroup>${col.map(c => `<col style="width:${c[1] / 1.86}%">`).join('')}</colgroup><thead><tr><th colspan="${col.length}" class="st-giorno">${esc(d.titolo)}</th></tr>
       <tr>${col.map(c => `<th>${c[0]}</th>`).join('')}</tr></thead>
-      <tbody>${d.righe.map(x => `<tr><td><b>${esc(x.quando)}</b></td>${r.tutti ? `<td>${esc(x.negozio)}</td>` : ''}<td><b>${esc(x.nome)}</b>\n${esc(x.telefono)}</td><td>${esc(x.indirizzo)}</td><td>${esc(x.articoli)}</td><td>${esc(x.note)}</td></tr>`).join('')}</tbody></table>`).join('')}`;
+      <tbody>${d.righe.map(x => `<tr><td><b>${esc(x.quando)}</b></td>${r.tutti ? `<td>${esc(x.negozio)}</td>` : ''}<td><b>${esc(x.nome)}</b>\n${esc(x.telefono)}</td><td>${esc(x.indirizzo)}</td><td>${esc(x.articoli)}</td><td><b>${esc(x.incasso)}</b></td><td>${esc(x.note)}</td></tr>`).join('')}</tbody></table>`).join('')}`;
   await el.querySelector('img').decode().catch(() => {});
   chiudi();
   // il titolo diventa il nome del file se dalla stampa si sceglie "Salva come PDF"
@@ -102,7 +109,7 @@ document.addEventListener('keydown', fineStampa);
 let attesaPdf = null;
 const caricaPdf = () => attesaPdf = attesaPdf || new Promise((ok, no) => {
   const s = document.createElement('script');
-  s.src = 'pdf.js'; s.onload = ok;
+  s.src = 'pdf.js?v=' + VERSIONE; s.onload = ok;
   s.onerror = () => { attesaPdf = null; s.remove(); no(new Error('Non riesco a preparare il PDF: controlla la connessione e riprova.')); };
   document.head.append(s);
 });
@@ -133,11 +140,11 @@ async function creaPdf(r) {
   for (const d of righeStampa(r.voci)) {
     if (y > H - 50) { doc.addPage(); y = 18; }
     doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor('#2F7D27');
-    doc.text(perPdf(`${maiuscola(dataLunga(d.giorno))} · ${quante(d.righe.length)}`), M, y);
+    doc.text(perPdf(d.titolo), M, y);
     doc.autoTable({
       startY: y + 2.5, margin: { left: M, right: M, top: 14, bottom: 16 }, theme: 'grid', rowPageBreak: 'avoid',
       head: [colonne(r).map(c => c[0])],
-      body: d.righe.map(x => [x.quando, ...(r.tutti ? [x.negozio] : []), x.nome + (x.telefono ? '\n' + x.telefono : ''), x.indirizzo, x.articoli, x.note].map(perPdf)),
+      body: d.righe.map(x => [x.quando, ...(r.tutti ? [x.negozio] : []), x.nome + (x.telefono ? '\n' + x.telefono : ''), x.indirizzo, x.articoli, x.incasso, x.note].map(perPdf)),
       styles: { font: 'helvetica', fontSize: 9, cellPadding: 2, textColor: '#17222E', lineColor: '#C9D0C5', lineWidth: 0.2, overflow: 'linebreak' },
       headStyles: { fillColor: '#E3F1DC', textColor: '#1E5A18', fontStyle: 'bold' },
       columnStyles: Object.fromEntries(colonne(r).map((c, i) => [i, { cellWidth: c[1], fontStyle: i ? 'normal' : 'bold' }]))

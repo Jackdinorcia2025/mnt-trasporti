@@ -1,3 +1,5 @@
+// versione di questi file: deve essere uguale a versione.json e ai ?v= di index.html
+const VERSIONE = '2026-12-23.3';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const iso = d => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(d);
@@ -324,7 +326,7 @@ function menuUtente() {
       ${puoInstallare() ? '<button data-installa>Installa l\'app</button>' : ''}
       ${admin() ? '<button class="solo-telefono" data-apri-stampa>Stampa / PDF</button><button data-email-negozi>Email dei negozi</button><button data-backup>Copia su Google Calendar</button>' : ''}
       <button data-password>Cambia password</button>
-      <button data-esci>Esci</button></div></details>`;
+      <button data-esci>Esci</button><small class="versione">Versione ${VERSIONE}</small></div></details>`;
 }
 const chiudiMenu = () => document.querySelectorAll('.menu[open]').forEach(m => m.removeAttribute('open'));
 
@@ -987,21 +989,25 @@ prova(async () => {
 }).then(ok => { if (!ok) accesso(); });
 
 // ---- aggiornamento automatico: se su GitHub c'è una versione nuova, ogni terminale la scarica da solo
-let versioneCaricata = null, aggiornando = false;
+// si confronta la versione scritta in questo file, non la prima letta dal server: così se il browser apre una copia vecchia se ne accorge
+let aggiornando = false;
 async function controllaVersione() {
   if (aggiornando || location.protocol === 'file:') return;
   try {
     const r = await fetch('versione.json?' + Date.now(), { cache: 'no-store' });
     const { v } = await r.json();
-    if (versioneCaricata === null) { versioneCaricata = v; return; }
-    if (v === versioneCaricata) return;
+    if (!v || v === VERSIONE) return;
     // non interrompe chi sta scrivendo: aspetta che la finestra sia chiusa
     if ($('#foglio').open || document.querySelector('.menu[open]') || DB.recupero()) return;
+    // se dopo aver ricaricato la versione è ancora vecchia (GitHub sta pubblicando) si riprova dopo 2 minuti, senza ricaricare di continuo
+    const [provata, quando] = (sessionStorage.getItem('consegne:aggiorna') || '').split('|');
+    if (provata === v && Date.now() - Number(quando) < 120000) return;
+    sessionStorage.setItem('consegne:aggiorna', v + '|' + Date.now());
     aggiornando = true;
-    const file = ['index.html', 'stile.css', 'config.js', 'logica.js', 'indirizzi.js', 'dati.js', 'app.js', 'stampa.js', 'manifest.json'];
+    const file = ['./', 'index.html', 'stile.css', 'config.js', 'logica.js', 'indirizzi.js', 'dati.js', 'qrcode.js', 'app.js', 'stampa.js', 'manifest.json'];
     await Promise.all(file.map(f => fetch(f, { cache: 'reload' }).catch(() => {})));
     location.reload();
-  } catch (e) { /* offline: riprova al prossimo giro */ }
+  } catch (e) { aggiornando = false; /* offline: riprova al prossimo giro */ }
 }
 controllaVersione();
 setInterval(controllaVersione, 60000);
